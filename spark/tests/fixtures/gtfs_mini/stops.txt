@@ -1,0 +1,5 @@
+stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,parent_station,platform_code,wheelchair_boarding
+A,1,Stop A,,12.97,77.59,A,,,,,
+B,2,Stop B,,12.98,77.59,B,,,,,
+C,3,Stop C,,12.99,77.59,C,,,,,
+D,4,Far Stop D,,13.5,77.59,D,,,,,

@@ -21,6 +21,7 @@ ignore = [
 
 [tool.ruff.lint.isort]
 known-first-party = ["common", "jobs", "simulator"]
+known-local-folder = ["conftest", "tests_sim_paths", "test_vehicle"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -29,7 +30,7 @@ quote-style = "double"
 python_version = "3.11"
 strict = true
 ignore_missing_imports = true
-mypy_path = "spark"
+mypy_path = ["spark", "simulator"]
 explicit_package_bases = true
 exclude = ["web/", "infra/", "\\.venv/"]
 
@@ -38,7 +39,7 @@ module = ["pyspark.*", "delta.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-pythonpath = ["spark"]
-testpaths = ["spark/tests"]
+pythonpath = ["spark", "simulator"]
+testpaths = ["spark/tests", "simulator/tests"]
 addopts = "-ra"
 markers = ["spark: needs a local SparkSession (slower)"]

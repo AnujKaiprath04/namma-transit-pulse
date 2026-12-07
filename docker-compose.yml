@@ -6,6 +6,7 @@
 #   airflow - Airflow webserver + scheduler (LocalExecutor, metadata in the shared Postgres)
 #   ui      - Kafka UI for browsing topics on http://localhost:8080
 #   jobs    - one-shot Spark job container (used by `make seed` / `make batch`)
+#   sim     - GPS simulator producing to bmtc.vehicle_positions (`make simulate`)
 #
 # Every client connects to `kafka:9092`. Redpanda registers the same network alias, so
 # nothing downstream changes when you swap brokers.
@@ -204,6 +205,34 @@ services:
     depends_on:
       minio-init:
         condition: service_completed_successfully
+
+  # ---------------------------------------------------------------- live data
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    image: namma-transit-pulse/simulator:local
+    profiles: ["sim"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC_POSITIONS: ${KAFKA_TOPIC_POSITIONS:-bmtc.vehicle_positions}
+      KAFKA_TOPIC_SIM_CONTROL: ${KAFKA_TOPIC_SIM_CONTROL:-bmtc.sim_control}
+      SIM_MAX_VEHICLES: ${SIM_MAX_VEHICLES:-300}
+      SIM_SPEEDUP: ${SIM_SPEEDUP:-1}
+      SIM_ROUTES: ${SIM_ROUTES:-}
+      SIM_START: ${SIM_START:-}
+      SIM_SEED: ${SIM_SEED:-42}
+    volumes:
+      - ./data:/app/data:ro
+    restart: unless-stopped
+    depends_on:
+      # Only one broker profile runs at a time, so each dependency is optional.
+      kafka-init:
+        condition: service_completed_successfully
+        required: false
+      redpanda-init:
+        condition: service_completed_successfully
+        required: false
 
   # ---------------------------------------------------------------- orchestration
   airflow-init:

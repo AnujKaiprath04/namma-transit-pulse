@@ -10,7 +10,8 @@ PYTHON    ?= .venv/bin/python
 SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
-        download seed batch bronze silver gold batch-local simulate stream \
+        download seed batch bronze silver gold batch-local simulate simulate-stop \
+        simulate-local simulate-dry stream \
         test test-fast lint fmt typecheck
 
 help: ## Show this help
@@ -82,8 +83,21 @@ batch-local: ## Run the whole batch in the local venv, writing to data/lake (no 
 
 # ----------------------------------------------------------------- streaming (coming next)
 
-simulate: ## GPS simulator -> Kafka (milestone 3)
-	@echo "The simulator lands in milestone 3." && exit 1
+simulate: env ## Start the GPS simulator (needs `make up` and `make seed` first)
+	@test -f data/gtfs/latest.json || (echo "No GTFS yet: run 'make seed' first" && exit 1)
+	$(COMPOSE) up -d --build simulator
+	@echo "Simulator running. Follow it with: make logs s=simulator"
+
+simulate-stop: ## Stop the GPS simulator
+	$(COMPOSE) stop simulator
+
+simulate-local: ## Run the simulator from the venv against localhost:29092 (Ctrl+C stops)
+	cd simulator && KAFKA_BOOTSTRAP_SERVERS=localhost:29092 \
+		GTFS_MANIFEST=../data/gtfs/latest.json ../$(PYTHON) -m simulator.main $(ARGS)
+
+simulate-dry: ## Print a few simulated positions as JSON (no Kafka needed)
+	cd simulator && GTFS_MANIFEST=../data/gtfs/latest.json \
+		../$(PYTHON) -m simulator.main --dry-run --no-pacing --ticks 1 --max-vehicles 5
 
 stream: ## Spark Structured Streaming job (milestone 4)
 	@echo "The streaming job lands in milestone 4." && exit 1
@@ -100,6 +114,7 @@ lint: ## ruff lint + format check + mypy
 	$(PYTHON) -m ruff check .
 	$(PYTHON) -m ruff format --check .
 	$(PYTHON) -m mypy spark
+	$(PYTHON) -m mypy simulator
 
 fmt: ## Auto-format and auto-fix lint
 	$(PYTHON) -m ruff format .
@@ -107,3 +122,4 @@ fmt: ## Auto-format and auto-fix lint
 
 typecheck: ## mypy only
 	$(PYTHON) -m mypy spark
+	$(PYTHON) -m mypy simulator

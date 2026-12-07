@@ -6,8 +6,8 @@ Kafka, Spark Structured Streaming and Delta Lake (medallion architecture) on 5,0
 detecting bus bunching and corridor congestion in real time, orchestrated by Airflow, deployed on
 AWS with Terraform and shown on a deck.gl live map.
 
-> **Status:** work in progress. Milestones 1 (local stack) and 2 (GTFS batch pipeline) are done.
-> The simulator, streaming job, API and UI are next.
+> **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator.
+> Next: the streaming job, then the API and UI.
 
 ## Architecture
 
@@ -35,6 +35,7 @@ Requirements: Docker with Compose v2, GNU Make, about 8 GB of free RAM (16 GB la
 ```bash
 make up        # Kafka (KRaft), MinIO + lakehouse bucket, Postgres 16
 make seed      # download the GTFS feed, then bronze -> silver -> gold (about 3 minutes)
+make simulate  # 300 simulated buses streaming GPS positions into Kafka
 ```
 
 | Command | What it does |
@@ -43,6 +44,7 @@ make seed      # download the GTFS feed, then bronze -> silver -> gold (about 3 
 | `make up-airflow` | Adds Airflow on http://localhost:8081 |
 | `make up-ui` | Adds Kafka UI on http://localhost:8080 |
 | `make batch` | Re-run bronze -> silver -> gold (idempotent) |
+| `make simulate-dry` | Print a few simulated GPS positions as JSON (no Kafka) |
 | `make venv && make test` | Local Python 3.11 env and the test suite (needs Java 17+) |
 | `make lint` | ruff + mypy (strict) |
 | `make down` | Stop everything, keep data |

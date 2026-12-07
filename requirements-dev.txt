@@ -1,5 +1,6 @@
 # Local development and CI tooling (Python 3.11).
 -r spark/requirements.txt
+-r simulator/requirements.txt
 pytest==9.2.0
 ruff==0.17.6
 mypy==2.4.1

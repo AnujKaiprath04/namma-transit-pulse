@@ -1,0 +1,109 @@
+# Namma Transit Pulse - developer entry points.
+# Run `make help` for the list. Docker targets read settings from .env (created from
+# .env.example on first use).
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+COMPOSE   ?= docker compose
+PYTHON    ?= .venv/bin/python
+SPARK_RUN  = $(COMPOSE) run --rm spark python -m
+
+.PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
+        download seed batch bronze silver gold batch-local simulate stream \
+        test test-fast lint fmt typecheck
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-13s\033[0m %s\n", $$1, $$2}'
+
+env: ## Create .env from .env.example if missing
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
+
+venv: ## Create .venv (Python 3.11) with dev dependencies
+	@command -v uv >/dev/null && uv venv -p 3.11 .venv && uv pip install -p .venv -r requirements-dev.txt \
+		|| (python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt)
+
+# ----------------------------------------------------------------- stack
+
+up: env ## Start the core stack (Kafka KRaft, MinIO, Postgres)
+	$(COMPOSE) up -d --wait
+
+up-lite: env ## Start the core stack with Redpanda instead of Kafka (less RAM)
+	COMPOSE_PROFILES=lite $(COMPOSE) up -d --wait
+
+up-airflow: env ## Start the core stack plus Airflow (http://localhost:8081)
+	COMPOSE_PROFILES=kafka,airflow $(COMPOSE) up -d --wait
+
+up-ui: env ## Start the core stack plus Kafka UI (http://localhost:8080)
+	COMPOSE_PROFILES=kafka,ui $(COMPOSE) up -d --wait
+
+down: ## Stop every service (all profiles), keep data volumes
+	$(COMPOSE) --profile '*' down --remove-orphans
+
+clean: ## Stop everything AND delete data volumes and the local lake (asks first)
+	@read -p "Delete all Docker volumes and data/lake? [y/N] " ok && [ "$$ok" = "y" ]
+	$(COMPOSE) --profile '*' down -v --remove-orphans
+	rm -rf data/lake
+
+ps: ## Show service status
+	$(COMPOSE) --profile '*' ps -a
+
+logs: ## Follow logs (make logs s=kafka)
+	$(COMPOSE) logs -f $(s)
+
+build: env ## Build the Spark job image
+	$(COMPOSE) build spark
+
+# ----------------------------------------------------------------- batch pipeline
+
+download: env ## Download + unpack the BMTC GTFS feed into data/gtfs
+	$(SPARK_RUN) jobs.download_gtfs --skip-if-exists
+
+bronze: env ## GTFS files -> bronze Delta tables
+	$(SPARK_RUN) jobs.bronze_gtfs
+
+silver: env ## bronze -> silver (typed, cleaned, Kannada names)
+	$(SPARK_RUN) jobs.silver_gtfs
+
+gold: env ## silver -> gold network marts
+	$(SPARK_RUN) jobs.gold_network
+
+batch: bronze silver gold ## Run bronze -> silver -> gold on the current feed
+
+seed: download batch ## First-time setup: download GTFS, then build every table
+
+batch-local: ## Run the whole batch in the local venv, writing to data/lake (no Docker)
+	cd spark && LAKE_ROOT=../data/lake GTFS_ZIP_PATH=../data/gtfs/bmtc.zip S3_ENDPOINT= \
+		../$(PYTHON) -m jobs.download_gtfs --skip-if-exists && \
+		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.bronze_gtfs --manifest ../data/gtfs/latest.json && \
+		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.silver_gtfs && \
+		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.gold_network
+
+# ----------------------------------------------------------------- streaming (coming next)
+
+simulate: ## GPS simulator -> Kafka (milestone 3)
+	@echo "The simulator lands in milestone 3." && exit 1
+
+stream: ## Spark Structured Streaming job (milestone 4)
+	@echo "The streaming job lands in milestone 4." && exit 1
+
+# ----------------------------------------------------------------- quality
+
+test: ## Run all Python tests (needs `make venv` and Java 17+)
+	$(PYTHON) -m pytest
+
+test-fast: ## Run tests that do not start Spark
+	$(PYTHON) -m pytest -m "not spark"
+
+lint: ## ruff lint + format check + mypy
+	$(PYTHON) -m ruff check .
+	$(PYTHON) -m ruff format --check .
+	$(PYTHON) -m mypy spark
+
+fmt: ## Auto-format and auto-fix lint
+	$(PYTHON) -m ruff format .
+	$(PYTHON) -m ruff check --fix .
+
+typecheck: ## mypy only
+	$(PYTHON) -m mypy spark

@@ -1,0 +1,3 @@
+table_name,field_name,record_id,language,translation
+stops,stop_name,A,kn,ನಿಲ್ದಾಣ ಎ
+stops,stop_name,B,kn,ನಿಲ್ದಾಣ ಬಿ

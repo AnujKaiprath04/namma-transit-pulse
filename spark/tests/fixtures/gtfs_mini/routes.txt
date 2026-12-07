@@ -1,0 +1,3 @@
+route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,route_url
+BMTC:r1,BMTC,104,Majestic ⇔ Sadashivanagara,Mobile ticketing; Ordinary,3,
+BMTC:r2,BMTC,KIA-9,Majestic ⇔ Airport,Vajra; Vayu Vajra,3,

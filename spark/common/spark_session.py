@@ -20,10 +20,12 @@ HADOOP_AWS_PACKAGES = [
     "org.apache.hadoop:hadoop-aws:3.3.4",
     "com.amazonaws:aws-java-sdk-bundle:1.12.262",
 ]
+# Structured Streaming Kafka source/sink; must match the PySpark version.
+KAFKA_PACKAGE = "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5"
 
 
-def get_spark(app_name: str, settings: Settings | None = None) -> SparkSession:
-    """Return a SparkSession configured for Delta Lake and (if needed) S3/MinIO."""
+def get_spark(app_name: str, settings: Settings | None = None, kafka: bool = False) -> SparkSession:
+    """Return a SparkSession configured for Delta Lake, S3/MinIO if needed, and Kafka if asked."""
     settings = settings or load_settings()
     # Python workers must match the driver's minor version (venv vs system python).
     os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
@@ -73,7 +75,7 @@ def get_spark(app_name: str, settings: Settings | None = None) -> SparkSession:
         # Docker image pre-downloads jars here so jobs start without network access.
         builder = builder.config("spark.jars.ivy", ivy_dir)
 
-    extra = HADOOP_AWS_PACKAGES if uses_s3 else []
+    extra = (HADOOP_AWS_PACKAGES if uses_s3 else []) + ([KAFKA_PACKAGE] if kafka else [])
     spark = configure_spark_with_delta_pip(builder, extra_packages=extra).getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
     return spark

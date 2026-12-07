@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 
 from simulator.gtfs_loader import Network, Shape, Trip
-from simulator.vehicle import Vehicle, bearing_at, initial_bearing, position_on_shape
+from simulator.vehicle import (
+    MAX_SPEED_KMPH,
+    Vehicle,
+    bearing_at,
+    initial_bearing,
+    position_on_shape,
+)
 
 from conftest import FixedDelayModel
 
@@ -133,3 +139,15 @@ def test_message_matches_spec_schema(mini_network: Network) -> None:
     assert msg["current_stop_sequence"] == 2
     lat = msg["lat"]
     assert isinstance(lat, float) and abs(lat - 12.975) < 0.001  # within GPS jitter
+
+
+def test_impossible_timetable_speed_is_capped() -> None:
+    # 3 km between stops scheduled one minute apart would be 180 km/h.
+    trip, shape = straight_line_trip(n_stops=3, spacing_m=3000.0, headway_s=60.0)
+    v = Vehicle("V", trip, shape, sched_t=trip.start_s)
+    model = FixedDelayModel()
+    for i in range(1, 7):
+        v.step(trip.start_s + 10 * i, 10.0, model)
+        assert v.speed_kmph <= MAX_SPEED_KMPH + 0.1
+    assert v.dist_m == pytest.approx(1000.0, abs=1.0)  # 60 km/h for 60 s
+    assert v.schedule_deviation_s(trip.start_s + 60) > 0  # now running late

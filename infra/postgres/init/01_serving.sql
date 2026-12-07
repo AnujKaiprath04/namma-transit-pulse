@@ -18,10 +18,13 @@ CREATE TABLE IF NOT EXISTS serving.live_vehicles (
     current_status          TEXT,
     occupancy_status        TEXT,
     schedule_deviation_s    INTEGER,
+    dist_along_shape_m      DOUBLE PRECISION,
+    h3_cell                 TEXT,
     event_ts                TIMESTAMPTZ NOT NULL,
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS live_vehicles_route_idx ON serving.live_vehicles (route_id, direction_id);
+CREATE INDEX IF NOT EXISTS live_vehicles_event_ts_idx ON serving.live_vehicles (event_ts);
 
 -- Alerts from the last 24 h (bunching, stall, congestion).
 CREATE TABLE IF NOT EXISTS serving.live_alerts (
@@ -49,3 +52,4 @@ CREATE TABLE IF NOT EXISTS serving.pipeline_runs (
     rows_written    BIGINT,
     details         JSONB NOT NULL DEFAULT '{}'::jsonb
 );
+CREATE INDEX IF NOT EXISTS pipeline_runs_job_idx ON serving.pipeline_runs (job_name, started_at DESC);

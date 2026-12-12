@@ -12,6 +12,7 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
         download seed batch bronze silver gold batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
+        db-migrate performance export serve api api-stop api-local \
         test test-fast lint fmt typecheck
 
 help: ## Show this help
@@ -81,7 +82,7 @@ batch-local: ## Run the whole batch in the local venv, writing to data/lake (no 
 		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.silver_gtfs && \
 		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.gold_network
 
-# ----------------------------------------------------------------- streaming (coming next)
+# ----------------------------------------------------------------- streaming
 
 simulate: env ## Start the GPS simulator (needs `make up` and `make seed` first)
 	@test -f data/gtfs/latest.json || (echo "No GTFS yet: run 'make seed' first" && exit 1)
@@ -106,12 +107,39 @@ stream: env ## Start the streaming job (Kafka -> Delta, Postgres live tables, al
 stream-stop: ## Stop the streaming job (its checkpoints let it resume where it left off)
 	$(COMPOSE) stop stream
 
-live: up seed simulate stream ## Everything for the live map: stack, data, simulator, stream
+live: up seed db-migrate export simulate stream api ## Stack, data, simulator, stream, API
+
+# ----------------------------------------------------------------- serving + API
+
+db-migrate: env ## Apply infra/postgres/init/*.sql to the running Postgres (idempotent)
+	@for f in infra/postgres/init/*.sql; do \
+		echo "applying $$f"; \
+		$(COMPOSE) exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < $$f || exit 1; \
+	done
+
+performance: env ## Rebuild gold performance marts (corridor speeds, headways) from silver GPS
+	$(SPARK_RUN) jobs.gold_performance
+
+export: env db-migrate ## Copy network + gold marts from the lake into Postgres for the API
+	$(SPARK_RUN) jobs.export_serving
+
+serve: performance export ## Refresh everything the API serves from the lake
+
+api: env ## Start the API (http://localhost:8000/docs)
+	$(COMPOSE) up -d --build --wait api
+
+api-stop: ## Stop the API
+	$(COMPOSE) stop api
+
+api-local: ## Run the API from the venv with auto-reload against localhost services
+	cd api && set -a && source ../.env && set +a && POSTGRES_HOST=localhost \
+		KAFKA_BOOTSTRAP_SERVERS=localhost:$${KAFKA_EXTERNAL_PORT:-29092} \
+		../.venv/bin/uvicorn --factory app.main:create_app --reload --port $${API_PORT:-8000}
 
 # ----------------------------------------------------------------- quality
 
-test: ## Run all Python tests (needs `make venv` and Java 17+)
-	$(PYTHON) -m pytest
+test: ## Run all Python tests (needs `make venv`, Java 17+; API tests need `make up`)
+	set -a && source .env && set +a && POSTGRES_HOST=localhost $(PYTHON) -m pytest
 
 test-fast: ## Run tests that do not start Spark
 	$(PYTHON) -m pytest -m "not spark"
@@ -121,6 +149,7 @@ lint: ## ruff lint + format check + mypy
 	$(PYTHON) -m ruff format --check .
 	$(PYTHON) -m mypy spark
 	$(PYTHON) -m mypy simulator
+	$(PYTHON) -m mypy api
 
 fmt: ## Auto-format and auto-fix lint
 	$(PYTHON) -m ruff format .
@@ -129,3 +158,4 @@ fmt: ## Auto-format and auto-fix lint
 typecheck: ## mypy only
 	$(PYTHON) -m mypy spark
 	$(PYTHON) -m mypy simulator
+	$(PYTHON) -m mypy api

@@ -29,10 +29,24 @@
 | silver.vehicle_positions_rejects | rejected record | Same fields plus `reject_reason`: missing_vehicle_id, missing_position, outside_service_area, bad_speed, timestamp_in_future |
 | gold.congestion_5min | H3 cell x 5-minute window | `avg_speed_kmph`, `vehicles` (approx. distinct), `observations` |
 
+## Gold performance (batch over silver GPS, `make performance`)
+
+| Table | Grain | Columns |
+|---|---|---|
+| gold.corridor_speed_hourly | H3 cell (res 8) x hour x weekday (1 = Monday) | `avg_speed_kmph`, `median_speed_kmph`, `observations`, `vehicles`; rows near a stop excluded |
+| gold.headway_regularity | route x direction x hour | `headways`, `mean_headway_s`, `headway_cov` (std / mean), `bunching_rate` (share of headways < 0.25 x mean); measured at each trip's shape midpoint |
+| gold.route_stop_delay | route x direction x stop sequence | `avg_delay_s`, `p90_delay_s`, `observations` |
+
 ## Serving (Postgres)
 
 | Table | Notes |
 |---|---|
 | serving.live_vehicles | Latest position per bus (upserted each batch); buses silent for 3 simulated minutes are removed |
 | serving.live_alerts | `alert_type` bunching / stall / congestion, `severity` warning / critical, `details` JSON; kept 24 h |
-| serving.pipeline_runs | One row per streaming micro-batch: input rows, rejects, alerts, duration, rows/s |
+| serving.pipeline_runs | One row per streaming micro-batch (`stream_positions.live`) or batch job (`export_serving`): rows, details JSON (input rows, rejects, alerts, duration, rows/s) |
+| serving.routes | Copy of gold.route_summary; trigram indexes for search |
+| serving.route_variants | Most-used shape and headsign per route and direction |
+| serving.route_stops | Ordered stops of one representative trip per variant, `dist_m` along the shape |
+| serving.shapes | `coords` JSONB `[[lon, lat], ...]` simplified to 5 m, `length_m` |
+| serving.stops | Stops with `stop_name_kn`, `weekday_departures`, `routes_serving` |
+| serving.corridor_speed_hourly, headway_regularity, route_stop_delay | Copies of the gold performance marts |

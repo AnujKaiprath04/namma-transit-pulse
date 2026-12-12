@@ -1,0 +1,2832 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Namma Transit Pulse API",
+    "description": "Live and historical views of a simulated BMTC bus fleet over the unofficial Vonter/bmtc-gtfs feed. GPS positions are simulated.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Health",
+        "description": "503 only when Postgres is down (nothing can be served); Kafka down = degraded.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pipeline/status": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Pipeline Status",
+        "description": "Latest run per job, recent stream micro-batches, table freshness, quality checks.",
+        "operationId": "pipeline_status_pipeline_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatif": {
+      "get": {
+        "tags": [
+          "ops",
+          "what-if"
+        ],
+        "summary": "Get Conditions",
+        "description": "Controls currently in force (read back from the compacted control topic).",
+        "operationId": "get_conditions_whatif_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conditions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatif/rain": {
+      "put": {
+        "tags": [
+          "ops",
+          "what-if"
+        ],
+        "summary": "Set Rain",
+        "description": "Rain slows every bus (about 3% per mm/h, capped).",
+        "operationId": "set_rain_whatif_rain_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conditions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatif/speedup": {
+      "put": {
+        "tags": [
+          "ops",
+          "what-if"
+        ],
+        "summary": "Set Speedup",
+        "description": "Simulated seconds per real second.",
+        "operationId": "set_speedup_whatif_speedup_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeedupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conditions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatif/paused": {
+      "put": {
+        "tags": [
+          "ops",
+          "what-if"
+        ],
+        "summary": "Set Paused",
+        "operationId": "set_paused_whatif_paused_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PausedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conditions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatif/breakdown": {
+      "post": {
+        "tags": [
+          "ops",
+          "what-if"
+        ],
+        "summary": "Breakdown",
+        "description": "Stall one bus (by id, or the first running bus on a route) for `duration_s`.",
+        "operationId": "breakdown_whatif_breakdown_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakdownRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakdownAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whatif/reset": {
+      "post": {
+        "tags": [
+          "ops",
+          "what-if"
+        ],
+        "summary": "Reset",
+        "description": "Clear rain and un-pause (speed-up is left as is).",
+        "operationId": "reset_whatif_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conditions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "List Routes",
+        "description": "Route search. Exact and prefix matches on the route number rank first, then busiest.",
+        "operationId": "list_routes_routes_get",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Number or place",
+              "title": "Search"
+            },
+            "description": "Number or place"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RouteSummary"
+                  },
+                  "title": "Response List Routes Routes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes/{route_id}": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Route Detail",
+        "description": "Route, plus per direction: the main shape as GeoJSON and its ordered stops.",
+        "operationId": "route_detail_routes__route_id__get",
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes/{route_id}/headways": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Route Headways",
+        "description": "Headway regularity by hour and stop-by-stop delay, from the gold performance marts.",
+        "operationId": "route_headways_routes__route_id__headways_get",
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteHeadways"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stops/near": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Stops Near",
+        "description": "Stops within `radius` metres, nearest first (bounding-box prefilter on the index).",
+        "operationId": "stops_near_stops_near_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lon"
+            }
+          },
+          {
+            "name": "radius",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 10,
+              "description": "metres",
+              "default": 500,
+              "title": "Radius"
+            },
+            "description": "metres"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NearbyStop"
+                  },
+                  "title": "Response Stops Near Stops Near Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/summary": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Network Summary",
+        "description": "KPI strip: active buses, delay, on-time %, bunching in the last hour.",
+        "operationId": "network_summary_network_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/network/stats": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Network Stats",
+        "description": "Static network profile for the Network page (from the exported GTFS marts).",
+        "operationId": "network_stats_network_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkStats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stops/frequency": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Stops Frequency",
+        "description": "Every stop with its weekday departures, for the service-frequency map (~10k rows).",
+        "operationId": "stops_frequency_stops_frequency_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopFrequency"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vehicles/live": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Vehicles Live",
+        "description": "Latest position of every active bus, optionally inside a map viewport or on one route.",
+        "operationId": "vehicles_live_vehicles_live_get",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "minLon,minLat,maxLon,maxLat",
+              "title": "Bbox"
+            },
+            "description": "minLon,minLat,maxLon,maxLat"
+          },
+          {
+            "name": "route_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Route Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Vehicle"
+                  },
+                  "title": "Response Vehicles Live Vehicles Live Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/alerts": {
+      "get": {
+        "tags": [
+          "live"
+        ],
+        "summary": "Alerts",
+        "description": "Alert history (the stream keeps 24 h), newest first.",
+        "operationId": "alerts_alerts_get",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "bunching",
+                    "stall",
+                    "congestion"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "bunching, stall or congestion",
+              "title": "Type"
+            },
+            "description": "bunching, stall or congestion"
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only alerts at or after this (simulated) time",
+              "title": "Since"
+            },
+            "description": "Only alerts at or after this (simulated) time"
+          },
+          {
+            "name": "route_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  },
+                  "title": "Response Alerts Alerts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/corridors": {
+      "get": {
+        "tags": [
+          "corridors"
+        ],
+        "summary": "List Corridors",
+        "description": "The named arterials (approximate waypoints) the Corridors page can pick from.",
+        "operationId": "list_corridors_corridors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CorridorInfo"
+                  },
+                  "type": "array",
+                  "title": "Response List Corridors Corridors Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/corridors/speed": {
+      "get": {
+        "tags": [
+          "corridors"
+        ],
+        "summary": "Corridor Speed",
+        "description": "Average speed per H3 hex; leave hour/weekday empty to average over all of them.",
+        "operationId": "corridor_speed_corridors_speed_get",
+        "parameters": [
+          {
+            "name": "hour",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 23,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Hour"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 7,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 = Monday",
+              "title": "Weekday"
+            },
+            "description": "1 = Monday"
+          },
+          {
+            "name": "corridor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "corridor_id from /corridors",
+              "title": "Corridor"
+            },
+            "description": "corridor_id from /corridors"
+          },
+          {
+            "name": "geometry",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "include hexagon outlines",
+              "default": false,
+              "title": "Geometry"
+            },
+            "description": "include hexagon outlines"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorridorSpeed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/corridors/{corridor_id}/heatmap": {
+      "get": {
+        "tags": [
+          "corridors"
+        ],
+        "summary": "Corridor Heatmap",
+        "description": "Hour x weekday matrix of observation-weighted average speed along the corridor.",
+        "operationId": "corridor_heatmap_corridors__corridor_id__heatmap_get",
+        "parameters": [
+          {
+            "name": "corridor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Corridor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorridorHeatmap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Alert": {
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "title": "Alert Id"
+          },
+          "alert_type": {
+            "type": "string",
+            "enum": [
+              "bunching",
+              "stall",
+              "congestion"
+            ],
+            "title": "Alert Type"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "route_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Id"
+          },
+          "route_short_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Short Name"
+          },
+          "vehicle_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Ids"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "event_ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Event Ts"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alert_id",
+          "alert_type",
+          "severity",
+          "route_id",
+          "route_short_name",
+          "vehicle_ids",
+          "lat",
+          "lon",
+          "details",
+          "event_ts",
+          "created_at"
+        ],
+        "title": "Alert"
+      },
+      "BreakdownAccepted": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "route_short_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Short Name"
+          },
+          "duration_s": {
+            "type": "integer",
+            "title": "Duration S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "vehicle_id",
+          "route_short_name",
+          "duration_s"
+        ],
+        "title": "BreakdownAccepted"
+      },
+      "BreakdownRequest": {
+        "properties": {
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "route_short_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Short Name"
+          },
+          "duration_s": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 60.0,
+            "title": "Duration S",
+            "default": 900
+          }
+        },
+        "type": "object",
+        "title": "BreakdownRequest"
+      },
+      "BusyStop": {
+        "properties": {
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          },
+          "stop_name": {
+            "type": "string",
+            "title": "Stop Name"
+          },
+          "stop_name_kn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Name Kn"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "weekday_departures": {
+            "type": "integer",
+            "title": "Weekday Departures"
+          },
+          "routes_serving": {
+            "type": "integer",
+            "title": "Routes Serving"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_id",
+          "stop_name",
+          "stop_name_kn",
+          "lat",
+          "lon",
+          "weekday_departures",
+          "routes_serving"
+        ],
+        "title": "BusyStop"
+      },
+      "ClassCount": {
+        "properties": {
+          "service_class": {
+            "type": "string",
+            "title": "Service Class"
+          },
+          "routes": {
+            "type": "integer",
+            "title": "Routes"
+          },
+          "trips_per_weekday": {
+            "type": "integer",
+            "title": "Trips Per Weekday"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service_class",
+          "routes",
+          "trips_per_weekday"
+        ],
+        "title": "ClassCount"
+      },
+      "ComponentStatus": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "ComponentStatus"
+      },
+      "Conditions": {
+        "properties": {
+          "rain_mm_per_h": {
+            "type": "number",
+            "title": "Rain Mm Per H"
+          },
+          "speedup": {
+            "type": "number",
+            "title": "Speedup"
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          },
+          "last_breakdown": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Breakdown"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rain_mm_per_h",
+          "speedup",
+          "paused",
+          "last_breakdown",
+          "updated_at",
+          "enabled"
+        ],
+        "title": "Conditions"
+      },
+      "CorridorHeatmap": {
+        "properties": {
+          "corridor": {
+            "$ref": "#/components/schemas/CorridorInfo"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/HeatmapCell"
+            },
+            "type": "array",
+            "title": "Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "corridor",
+          "cells"
+        ],
+        "title": "CorridorHeatmap"
+      },
+      "CorridorInfo": {
+        "properties": {
+          "corridor_id": {
+            "type": "string",
+            "title": "Corridor Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "length_km": {
+            "type": "number",
+            "title": "Length Km"
+          },
+          "cells": {
+            "type": "integer",
+            "title": "Cells"
+          },
+          "waypoints": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Waypoints",
+            "description": "[lon, lat] pairs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "corridor_id",
+          "name",
+          "length_km",
+          "cells",
+          "waypoints"
+        ],
+        "title": "CorridorInfo"
+      },
+      "CorridorSpeed": {
+        "properties": {
+          "hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          },
+          "corridor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corridor Id"
+          },
+          "hexes": {
+            "items": {
+              "$ref": "#/components/schemas/HexSpeed"
+            },
+            "type": "array",
+            "title": "Hexes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hour",
+          "weekday",
+          "corridor_id",
+          "hexes"
+        ],
+        "title": "CorridorSpeed"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HeadwayHour": {
+        "properties": {
+          "direction_id": {
+            "type": "integer",
+            "title": "Direction Id"
+          },
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "headways": {
+            "type": "integer",
+            "title": "Headways"
+          },
+          "mean_headway_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Headway S"
+          },
+          "headway_cov": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headway Cov"
+          },
+          "bunching_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bunching Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "hour",
+          "headways",
+          "mean_headway_s",
+          "headway_cov",
+          "bunching_rate"
+        ],
+        "title": "HeadwayHour"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "title": "Status"
+          },
+          "postgres": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
+          "kafka": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
+          "last_stream_batch_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Stream Batch At"
+          },
+          "last_export_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Export At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "postgres",
+          "kafka",
+          "last_stream_batch_at",
+          "last_export_at"
+        ],
+        "title": "Health"
+      },
+      "HeatmapCell": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "title": "Weekday",
+            "description": "1 = Monday ... 7 = Sunday"
+          },
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "avg_speed_kmph": {
+            "type": "number",
+            "title": "Avg Speed Kmph"
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "hour",
+          "avg_speed_kmph",
+          "observations"
+        ],
+        "title": "HeatmapCell"
+      },
+      "HexSpeed": {
+        "properties": {
+          "h3_cell": {
+            "type": "string",
+            "title": "H3 Cell"
+          },
+          "avg_speed_kmph": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Speed Kmph"
+          },
+          "median_speed_kmph": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Speed Kmph"
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations"
+          },
+          "vehicles": {
+            "type": "integer",
+            "title": "Vehicles"
+          },
+          "boundary": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "h3_cell",
+          "avg_speed_kmph",
+          "median_speed_kmph",
+          "observations",
+          "vehicles"
+        ],
+        "title": "HexSpeed"
+      },
+      "JobRun": {
+        "properties": {
+          "job_name": {
+            "type": "string",
+            "title": "Job Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "rows_written": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Written"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_name",
+          "status",
+          "started_at",
+          "finished_at",
+          "rows_written",
+          "details"
+        ],
+        "title": "JobRun"
+      },
+      "LengthBucket": {
+        "properties": {
+          "min_km": {
+            "type": "number",
+            "title": "Min Km"
+          },
+          "max_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Km",
+            "description": "None for the open-ended last bucket"
+          },
+          "routes": {
+            "type": "integer",
+            "title": "Routes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_km",
+          "max_km",
+          "routes"
+        ],
+        "title": "LengthBucket"
+      },
+      "LineStringGeometry": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "LineString",
+            "title": "Type",
+            "default": "LineString"
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "coordinates"
+        ],
+        "title": "LineStringGeometry"
+      },
+      "NearbyStop": {
+        "properties": {
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          },
+          "stop_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Code"
+          },
+          "stop_name": {
+            "type": "string",
+            "title": "Stop Name"
+          },
+          "stop_name_kn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Name Kn"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "distance_m": {
+            "type": "number",
+            "title": "Distance M"
+          },
+          "weekday_departures": {
+            "type": "integer",
+            "title": "Weekday Departures"
+          },
+          "routes_serving": {
+            "type": "integer",
+            "title": "Routes Serving"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_id",
+          "stop_code",
+          "stop_name",
+          "stop_name_kn",
+          "lat",
+          "lon",
+          "distance_m",
+          "weekday_departures",
+          "routes_serving"
+        ],
+        "title": "NearbyStop"
+      },
+      "NetworkStats": {
+        "properties": {
+          "routes": {
+            "type": "integer",
+            "title": "Routes"
+          },
+          "stops": {
+            "type": "integer",
+            "title": "Stops"
+          },
+          "trips_per_weekday": {
+            "type": "integer",
+            "title": "Trips Per Weekday"
+          },
+          "median_route_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Route Km"
+          },
+          "length_histogram": {
+            "items": {
+              "$ref": "#/components/schemas/LengthBucket"
+            },
+            "type": "array",
+            "title": "Length Histogram"
+          },
+          "service_classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassCount"
+            },
+            "type": "array",
+            "title": "Service Classes"
+          },
+          "busiest_stops": {
+            "items": {
+              "$ref": "#/components/schemas/BusyStop"
+            },
+            "type": "array",
+            "title": "Busiest Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "routes",
+          "stops",
+          "trips_per_weekday",
+          "median_route_km",
+          "length_histogram",
+          "service_classes",
+          "busiest_stops"
+        ],
+        "title": "NetworkStats"
+      },
+      "NetworkSummary": {
+        "properties": {
+          "active_buses": {
+            "type": "integer",
+            "title": "Active Buses"
+          },
+          "avg_delay_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Delay S"
+          },
+          "on_time_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Time Pct",
+            "description": "Share of active buses between 1 min early and 5 min late"
+          },
+          "bunching_events_last_hour": {
+            "type": "integer",
+            "title": "Bunching Events Last Hour"
+          },
+          "alerts_last_hour": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Alerts Last Hour"
+          },
+          "routes_active": {
+            "type": "integer",
+            "title": "Routes Active"
+          },
+          "sim_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sim Time",
+            "description": "Latest simulated GPS timestamp"
+          },
+          "network": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Network"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active_buses",
+          "avg_delay_s",
+          "on_time_pct",
+          "bunching_events_last_hour",
+          "alerts_last_hour",
+          "routes_active",
+          "sim_time",
+          "network"
+        ],
+        "title": "NetworkSummary"
+      },
+      "PausedRequest": {
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paused"
+        ],
+        "title": "PausedRequest"
+      },
+      "PipelineStatus": {
+        "properties": {
+          "latest_runs": {
+            "items": {
+              "$ref": "#/components/schemas/JobRun"
+            },
+            "type": "array",
+            "title": "Latest Runs"
+          },
+          "stream_batches": {
+            "items": {
+              "$ref": "#/components/schemas/StreamBatch"
+            },
+            "type": "array",
+            "title": "Stream Batches"
+          },
+          "freshness": {
+            "items": {
+              "$ref": "#/components/schemas/TableFreshness"
+            },
+            "type": "array",
+            "title": "Freshness"
+          },
+          "quality_checks": {
+            "items": {
+              "$ref": "#/components/schemas/JobRun"
+            },
+            "type": "array",
+            "title": "Quality Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latest_runs",
+          "stream_batches",
+          "freshness",
+          "quality_checks"
+        ],
+        "title": "PipelineStatus"
+      },
+      "RainRequest": {
+        "properties": {
+          "rain_mm_per_h": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Rain Mm Per H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rain_mm_per_h"
+        ],
+        "title": "RainRequest"
+      },
+      "RouteDetail": {
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/RouteInfo"
+          },
+          "directions": {
+            "items": {
+              "$ref": "#/components/schemas/RouteDirection"
+            },
+            "type": "array",
+            "title": "Directions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route",
+          "directions"
+        ],
+        "title": "RouteDetail"
+      },
+      "RouteDirection": {
+        "properties": {
+          "direction_id": {
+            "type": "integer",
+            "title": "Direction Id"
+          },
+          "headsign": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headsign"
+          },
+          "shape": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShapeFeature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RouteStop"
+            },
+            "type": "array",
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "headsign",
+          "shape",
+          "stops"
+        ],
+        "title": "RouteDirection"
+      },
+      "RouteHeadways": {
+        "properties": {
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HeadwayHour"
+            },
+            "type": "array",
+            "title": "Hours"
+          },
+          "stop_delays": {
+            "items": {
+              "$ref": "#/components/schemas/StopDelay"
+            },
+            "type": "array",
+            "title": "Stop Delays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route_id",
+          "hours",
+          "stop_delays"
+        ],
+        "title": "RouteHeadways"
+      },
+      "RouteInfo": {
+        "properties": {
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "route_short_name": {
+            "type": "string",
+            "title": "Route Short Name"
+          },
+          "route_long_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Long Name"
+          },
+          "service_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Class"
+          },
+          "stops_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stops Count"
+          },
+          "length_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Km"
+          },
+          "trips_per_weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trips Per Weekday"
+          },
+          "has_mobile_ticketing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Mobile Ticketing"
+          },
+          "avg_trips_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Trips Per Day"
+          },
+          "first_departure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Departure"
+          },
+          "last_departure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Departure"
+          },
+          "avg_scheduled_speed_kmph": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Scheduled Speed Kmph"
+          },
+          "avg_trip_duration_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Trip Duration Min"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route_id",
+          "route_short_name",
+          "route_long_name",
+          "service_class",
+          "stops_count",
+          "length_km",
+          "trips_per_weekday",
+          "has_mobile_ticketing",
+          "avg_trips_per_day",
+          "first_departure",
+          "last_departure",
+          "avg_scheduled_speed_kmph",
+          "avg_trip_duration_min"
+        ],
+        "title": "RouteInfo"
+      },
+      "RouteStop": {
+        "properties": {
+          "stop_sequence": {
+            "type": "integer",
+            "title": "Stop Sequence"
+          },
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          },
+          "stop_name": {
+            "type": "string",
+            "title": "Stop Name"
+          },
+          "stop_name_kn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Name Kn"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "dist_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dist M"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_sequence",
+          "stop_id",
+          "stop_name",
+          "stop_name_kn",
+          "lat",
+          "lon",
+          "dist_m"
+        ],
+        "title": "RouteStop"
+      },
+      "RouteSummary": {
+        "properties": {
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "route_short_name": {
+            "type": "string",
+            "title": "Route Short Name"
+          },
+          "route_long_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Long Name"
+          },
+          "service_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Class"
+          },
+          "stops_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stops Count"
+          },
+          "length_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Km"
+          },
+          "trips_per_weekday": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trips Per Weekday"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route_id",
+          "route_short_name",
+          "route_long_name",
+          "service_class",
+          "stops_count",
+          "length_km",
+          "trips_per_weekday"
+        ],
+        "title": "RouteSummary"
+      },
+      "ShapeFeature": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Feature",
+            "title": "Type",
+            "default": "Feature"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/LineStringGeometry"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Properties"
+          }
+        },
+        "type": "object",
+        "required": [
+          "geometry",
+          "properties"
+        ],
+        "title": "ShapeFeature",
+        "description": "GeoJSON Feature, ready for MapLibre / deck.gl PathLayer."
+      },
+      "SpeedupRequest": {
+        "properties": {
+          "speedup": {
+            "type": "number",
+            "maximum": 120.0,
+            "minimum": 0.1,
+            "title": "Speedup"
+          }
+        },
+        "type": "object",
+        "required": [
+          "speedup"
+        ],
+        "title": "SpeedupRequest"
+      },
+      "StopDelay": {
+        "properties": {
+          "direction_id": {
+            "type": "integer",
+            "title": "Direction Id"
+          },
+          "stop_sequence": {
+            "type": "integer",
+            "title": "Stop Sequence"
+          },
+          "stop_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Name"
+          },
+          "avg_delay_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Delay S"
+          },
+          "p90_delay_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Delay S"
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "stop_sequence",
+          "stop_name",
+          "avg_delay_s",
+          "p90_delay_s",
+          "observations"
+        ],
+        "title": "StopDelay"
+      },
+      "StopFrequency": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns",
+            "default": [
+              "lon",
+              "lat",
+              "weekday_departures"
+            ]
+          },
+          "stops": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": "array",
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stops"
+        ],
+        "title": "StopFrequency",
+        "description": "Compact columnar list for a map layer: [lon, lat, weekday_departures] per stop."
+      },
+      "StreamBatch": {
+        "properties": {
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "input_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Rows"
+          },
+          "rows_written": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Written"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "rows_per_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows Per S"
+          },
+          "rejected_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected Rows"
+          },
+          "active_vehicles": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Vehicles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finished_at",
+          "batch_id",
+          "input_rows",
+          "rows_written",
+          "duration_s",
+          "rows_per_s",
+          "rejected_rows",
+          "active_vehicles"
+        ],
+        "title": "StreamBatch"
+      },
+      "TableFreshness": {
+        "properties": {
+          "table": {
+            "type": "string",
+            "title": "Table"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "last_updated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Updated"
+          },
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "table",
+          "rows",
+          "last_updated",
+          "age_s"
+        ],
+        "title": "TableFreshness"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Vehicle": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "trip_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Id"
+          },
+          "route_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Id"
+          },
+          "route_short_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Short Name"
+          },
+          "direction_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Id"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "bearing": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bearing"
+          },
+          "speed_kmph": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Kmph"
+          },
+          "current_stop_sequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Stop Sequence"
+          },
+          "current_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Status"
+          },
+          "occupancy_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupancy Status"
+          },
+          "schedule_deviation_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Deviation S"
+          },
+          "event_ts": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Event Ts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "trip_id",
+          "route_id",
+          "route_short_name",
+          "direction_id",
+          "lat",
+          "lon",
+          "bearing",
+          "speed_kmph",
+          "current_stop_sequence",
+          "current_status",
+          "occupancy_status",
+          "schedule_deviation_s",
+          "event_ts"
+        ],
+        "title": "Vehicle"
+      }
+    }
+  }
+}

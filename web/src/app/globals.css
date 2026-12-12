@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+/* Dark by default (operations control room); `.light` on <html> switches the palette. */
+@custom-variant light (&:where(.light, .light *));
+
+:root {
+  --bg: #0b0f14;
+  --card: #121821;
+  --card-2: #161e29;
+  --border: #1f2933;
+  --fg: #e6edf3;
+  --muted: #8a949e;
+  --subtle: #5b6672;
+  --accent: #2bb673;
+  --amber: #f5a524;
+  --red: #e5484d;
+  --blue: #4da3ff;
+  --overlay: rgb(11 15 20 / 0.82);
+  color-scheme: dark;
+}
+
+.light {
+  --bg: #f6f8fa;
+  --card: #ffffff;
+  --card-2: #f1f4f7;
+  --border: #dde3ea;
+  --fg: #0f1720;
+  --muted: #5b6672;
+  --subtle: #8a949e;
+  --accent: #1f9a5f;
+  --amber: #c27c0e;
+  --red: #d13438;
+  --blue: #1f6fd1;
+  --overlay: rgb(255 255 255 / 0.88);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-card-2: var(--card-2);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+  --color-blue: var(--blue);
+  --color-overlay: var(--overlay);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numbers line up in tables and tiles. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(43 182 115 / 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgb(43 182 115 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(43 182 115 / 0);
+  }
+}
+
+.live-dot {
+  animation: live-pulse 1.8s infinite;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--card-2);
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.05), transparent);
+  animation: shimmer 1.4s infinite;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast-in {
+  animation: toast-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  .skeleton::after,
+  .toast-in {
+    animation: none;
+  }
+}
+
+/* MapLibre controls follow the theme. */
+.maplibregl-ctrl-attrib {
+  background: var(--overlay) !important;
+  color: var(--muted) !important;
+  font-size: 10px;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--muted) !important;
+}
+
+.maplibregl-ctrl-group {
+  background: var(--card) !important;
+  border: 1px solid var(--border);
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border) !important;
+}
+
+.maplibregl-ctrl-icon {
+  filter: var(--ctrl-icon-filter, invert(0.85));
+}
+
+.light .maplibregl-ctrl-icon {
+  filter: none;
+}
+
+/* Scrollbars that do not shout. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}

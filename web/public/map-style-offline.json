@@ -1,0 +1,6 @@
+{
+  "version": 8,
+  "name": "offline-blank",
+  "sources": {},
+  "layers": [{ "id": "background", "type": "background", "paint": { "background-color": "#10161d" } }]
+}

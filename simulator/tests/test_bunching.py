@@ -5,8 +5,8 @@ from __future__ import annotations
 from simulator.gtfs_loader import Trip
 from simulator.vehicle import Vehicle
 
-from conftest import FixedDelayModel
 from test_vehicle import straight_line_trip
+from tests_sim_paths import FixedDelayModel
 
 
 def shifted(trip: Trip, seconds: float, trip_id: str) -> Trip:

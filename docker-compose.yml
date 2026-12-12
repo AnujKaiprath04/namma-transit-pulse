@@ -23,6 +23,13 @@ x-spark-env: &spark-env
   SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-3g}
   SPARK_SHUFFLE_PARTITIONS: ${SPARK_SHUFFLE_PARTITIONS:-16}
 
+x-postgres-client-env: &postgres-client-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-transit}
+  POSTGRES_USER: ${POSTGRES_USER:-transit}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+
 x-airflow-env: &airflow-env
   AIRFLOW__CORE__EXECUTOR: LocalExecutor
   AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-transit}:${POSTGRES_PASSWORD}@postgres:5432/airflow
@@ -199,7 +206,8 @@ services:
       dockerfile: spark/Dockerfile
     image: namma-transit-pulse/spark:local
     profiles: ["jobs"]
-    environment: *spark-env
+    environment:
+      <<: [*spark-env, *postgres-client-env]
     volumes:
       - ./data:/app/data
       - ./spark:/app/spark
@@ -243,12 +251,7 @@ services:
     profiles: ["stream"]
     command: ["python", "-m", "jobs.stream_positions"]
     environment:
-      <<: *spark-env
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
-      POSTGRES_DB: ${POSTGRES_DB:-transit}
-      POSTGRES_USER: ${POSTGRES_USER:-transit}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      <<: [*spark-env, *postgres-client-env]
       KAFKA_TOPIC_POSITIONS: ${KAFKA_TOPIC_POSITIONS:-bmtc.vehicle_positions}
       KAFKA_TOPIC_ALERTS: ${KAFKA_TOPIC_ALERTS:-bmtc.alerts}
       STREAM_TRIGGER: ${STREAM_TRIGGER:-10 seconds}
@@ -264,6 +267,34 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+        required: false
+      redpanda-init:
+        condition: service_completed_successfully
+        required: false
+
+  # ---------------------------------------------------------------- serving
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: namma-transit-pulse/api:local
+    profiles: ["api"]
+    environment:
+      <<: *postgres-client-env
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      KAFKA_TOPIC_SIM_CONTROL: ${KAFKA_TOPIC_SIM_CONTROL:-bmtc.sim_control}
+      API_WS_INTERVAL_S: ${API_WS_INTERVAL_S:-2}
+      API_LIVE_MAX_AGE_S: ${API_LIVE_MAX_AGE_S:-300}
+      API_WHATIF_ENABLED: ${API_WHATIF_ENABLED:-true}
+      API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
       kafka-init:
         condition: service_completed_successfully
         required: false

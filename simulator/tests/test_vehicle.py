@@ -14,7 +14,7 @@ from simulator.vehicle import (
     position_on_shape,
 )
 
-from conftest import FixedDelayModel
+from tests_sim_paths import FixedDelayModel
 
 H = 3600
 

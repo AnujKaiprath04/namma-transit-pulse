@@ -7,7 +7,7 @@ detecting bus bunching and corridor congestion in real time, orchestrated by Air
 AWS with Terraform and shown on a deck.gl live map.
 
 > **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator,
-> streaming job with live alerts. Next: the API, then the UI.
+> streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls). Next: the UI.
 
 ## Architecture
 
@@ -37,9 +37,11 @@ make up        # Kafka (KRaft), MinIO + lakehouse bucket, Postgres 16
 make seed      # download the GTFS feed, then bronze -> silver -> gold (about 3 minutes)
 make simulate  # 300 simulated buses streaming GPS positions into Kafka
 make stream    # Spark Structured Streaming: Delta + Postgres live state + alerts
+make export    # copy the network (routes, shapes, stops) into Postgres for the API
+make api       # FastAPI: http://localhost:8000/docs
 ```
 
-Or all four at once: `make live`. Spark UI (streaming tab): http://localhost:4040
+Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:4040
 
 | Command | What it does |
 |---|---|
@@ -48,7 +50,9 @@ Or all four at once: `make live`. Spark UI (streaming tab): http://localhost:404
 | `make up-ui` | Adds Kafka UI on http://localhost:8080 |
 | `make batch` | Re-run bronze -> silver -> gold (idempotent) |
 | `make simulate-dry` | Print a few simulated GPS positions as JSON (no Kafka) |
-| `make venv && make test` | Local Python 3.11 env and the test suite (needs Java 17+) |
+| `make serve` | Rebuild performance marts from live GPS, then re-export to Postgres |
+| `make api-local` | Run the API from the venv with auto-reload |
+| `make venv && make test` | Local Python 3.11 env and the test suite (needs Java 17+; API tests use the compose Postgres) |
 | `make lint` | ruff + mypy (strict) |
 | `make down` | Stop everything, keep data |
 
@@ -62,7 +66,16 @@ MinIO console: http://localhost:9001 (credentials in `.env`).
 | Silver | `routes`, `stops` (with Kannada `stop_name_kn`), `trips`, `calendar`, `stop_times` (seconds since service-day start, handles times past 24:00), `shapes`, `shape_lines` (WKT + length) |
 | Gold | `trip_stats`, `route_summary`, `stop_service_frequency`, `congestion_5min` |
 | Streaming | `bronze.vehicle_positions` (raw Kafka), `silver.vehicle_positions` (validated, map-matched, schedule deviation, H3 cell), `silver.vehicle_positions_rejects` |
-| Postgres | `serving.live_vehicles`, `serving.live_alerts` (bunching, stall, congestion), `serving.pipeline_runs` |
+| Gold (from GPS) | `corridor_speed_hourly` (H3 x hour x weekday), `headway_regularity` (CoV, bunching rate), `route_stop_delay` |
+| Postgres | live: `live_vehicles`, `live_alerts`, `pipeline_runs`; exported: `routes`, `route_variants`, `route_stops`, `shapes`, `stops` and the three performance marts |
+
+## API
+
+FastAPI over Postgres; endpoint list in [api/README.md](api/README.md), OpenAPI docs at
+http://localhost:8000/docs. Highlights: route search that ignores punctuation (`500d` finds
+500-D), route shapes as GeoJSON with Kannada stop names, corridor speed heatmaps, a WebSocket
+that pushes only changed buses every ~2 s, and what-if endpoints (rain, breakdown, speed-up)
+that steer the simulator through Kafka.
 
 On the current feed (version 20261204): 5,005 routes, 10,171 stops, 67,343 trips,
 2.13 M stop times and 4.25 M shape points.
@@ -76,6 +89,8 @@ On the current feed (version 20261204): 5,005 routes, 10,171 stops, 67,343 trips
   parsing rule once; gold holds small marts for the API.
 - **Idempotent jobs.** Bronze replaces one `_feed_version` partition, silver dimensions use Delta
   MERGE, large facts and gold marts use atomic overwrites. Re-running never duplicates rows.
+- **Serving copies in Postgres.** The API never reads the lake per request: Spark keeps small,
+  query-shaped tables in Postgres, replaced atomically, so every endpoint is one indexed query.
 - **MinIO community build.** MinIO stopped publishing Docker images in 2025, so the stack uses
   the `pgsty/minio` drop-in build of the same server.
 

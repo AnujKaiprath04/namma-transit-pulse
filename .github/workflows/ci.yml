@@ -9,6 +9,18 @@ jobs:
   python:
     name: Python lint, types and tests
     runs-on: ubuntu-latest
+    services:
+      # Real Postgres for the API tests (they create and drop their own database).
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: transit
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: transit
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U transit" --health-interval 5s
+          --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,7 +42,12 @@ jobs:
         run: |
           mypy spark
           mypy simulator
+          mypy api
       - name: Pytest
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PASSWORD: ci-only-password
+          API_TESTS_REQUIRE_DB: "1"
         run: pytest
 
   compose:
@@ -40,5 +57,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose config -q
-      - run: docker compose --profile lite --profile airflow --profile jobs --profile sim --profile stream config -q
-      - run: docker compose build spark simulator
+      - run: docker compose --profile lite --profile airflow --profile jobs --profile sim --profile stream --profile api config -q
+      - run: docker compose build spark simulator api

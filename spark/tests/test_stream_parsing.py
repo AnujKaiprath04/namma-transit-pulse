@@ -58,3 +58,17 @@ def test_gps_column_types_cover_message_schema(spark: SparkSession) -> None:
     cast = parsed.select(*[F.col(c).cast(GPS_COLUMN_TYPES[c]).alias(c) for c in parsed.columns])
     assert dict(cast.dtypes)["direction_id"] == "int"
     assert dict(cast.dtypes)["kafka_offset"] == "bigint"
+
+
+def test_dates_are_ist_service_days(spark: SparkSession) -> None:
+    """event_date / ingest_date use the IST calendar day (session time zone), no double shift.
+
+    19:00 IST on 7 Dec is 13:30 UTC; shifting it again with from_utc_timestamp would land on
+    00:30 the next day and file evening positions under the wrong partition.
+    """
+    df = spark.createDataFrame([(1_765_114_200,)], ["epoch"]).select(
+        F.col("epoch").cast("timestamp").alias("ts")
+    )
+    row = df.select(F.to_date("ts").alias("d"), F.hour("ts").alias("h")).first()
+    assert row is not None
+    assert (str(row["d"]), row["h"]) == ("2025-12-07", 19)

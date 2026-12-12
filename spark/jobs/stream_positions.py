@@ -140,7 +140,7 @@ class LiveBatchProcessor:
                 for c in sdf.columns
                 if c in GPS_COLUMN_TYPES
             ]
-        ).withColumn("event_date", F.to_date(F.from_utc_timestamp("event_ts", "Asia/Kolkata")))
+        ).withColumn("event_date", F.to_date("event_ts"))  # session time zone is IST
         (
             sdf.withColumn("_processed_at", F.current_timestamp())
             .write.format("delta")
@@ -278,7 +278,7 @@ def start(spark: SparkSession, settings: Settings, starting_offsets: str) -> lis
         F.col("offset").alias("kafka_offset"),
         F.col("timestamp").alias("kafka_ts"),
         F.current_timestamp().alias("_ingested_at"),
-        F.to_date(F.from_utc_timestamp(F.col("timestamp"), "Asia/Kolkata")).alias("ingest_date"),
+        F.to_date("timestamp").alias("ingest_date"),
     )
     q_bronze = (
         bronze.writeStream.queryName("bronze_positions")

@@ -6,8 +6,8 @@ Kafka, Spark Structured Streaming and Delta Lake (medallion architecture) on 5,0
 detecting bus bunching and corridor congestion in real time, orchestrated by Airflow, deployed on
 AWS with Terraform and shown on a deck.gl live map.
 
-> **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator.
-> Next: the streaming job, then the API and UI.
+> **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator,
+> streaming job with live alerts. Next: the API, then the UI.
 
 ## Architecture
 
@@ -36,7 +36,10 @@ Requirements: Docker with Compose v2, GNU Make, about 8 GB of free RAM (16 GB la
 make up        # Kafka (KRaft), MinIO + lakehouse bucket, Postgres 16
 make seed      # download the GTFS feed, then bronze -> silver -> gold (about 3 minutes)
 make simulate  # 300 simulated buses streaming GPS positions into Kafka
+make stream    # Spark Structured Streaming: Delta + Postgres live state + alerts
 ```
+
+Or all four at once: `make live`. Spark UI (streaming tab): http://localhost:4040
 
 | Command | What it does |
 |---|---|
@@ -57,7 +60,9 @@ MinIO console: http://localhost:9001 (credentials in `.env`).
 |---|---|
 | Bronze | `gtfs_<file>` for every GTFS file, all strings, plus `_feed_version`, `_ingested_at` |
 | Silver | `routes`, `stops` (with Kannada `stop_name_kn`), `trips`, `calendar`, `stop_times` (seconds since service-day start, handles times past 24:00), `shapes`, `shape_lines` (WKT + length) |
-| Gold | `trip_stats`, `route_summary`, `stop_service_frequency` |
+| Gold | `trip_stats`, `route_summary`, `stop_service_frequency`, `congestion_5min` |
+| Streaming | `bronze.vehicle_positions` (raw Kafka), `silver.vehicle_positions` (validated, map-matched, schedule deviation, H3 cell), `silver.vehicle_positions_rejects` |
+| Postgres | `serving.live_vehicles`, `serving.live_alerts` (bunching, stall, congestion), `serving.pipeline_runs` |
 
 On the current feed (version 20261204): 5,005 routes, 10,171 stops, 67,343 trips,
 2.13 M stop times and 4.25 M shape points.

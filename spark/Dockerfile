@@ -20,9 +20,9 @@ WORKDIR /app/spark
 COPY spark/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
-# Warm the Ivy cache with Delta + S3A jars (same coordinates as common/spark_session.py).
+# Warm the Ivy cache with Delta, S3A and Kafka jars (same coordinates as common/spark_session.py).
 COPY spark/common /app/spark/common
-RUN LAKE_ROOT=s3a://warmup python -c "from common.spark_session import get_spark; get_spark('warmup').stop()" \
+RUN LAKE_ROOT=s3a://warmup python -c "from common.spark_session import get_spark; get_spark('warmup', kafka=True).stop()" \
     && chmod -R a+rwX /opt/ivy
 
 COPY spark /app/spark

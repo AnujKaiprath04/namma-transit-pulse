@@ -7,6 +7,7 @@
 #   ui      - Kafka UI for browsing topics on http://localhost:8080
 #   jobs    - one-shot Spark job container (used by `make seed` / `make batch`)
 #   sim     - GPS simulator producing to bmtc.vehicle_positions (`make simulate`)
+#   stream  - Spark Structured Streaming job: Kafka -> Delta + Postgres + alerts (`make stream`)
 #
 # Every client connects to `kafka:9092`. Redpanda registers the same network alias, so
 # nothing downstream changes when you swap brokers.
@@ -227,6 +228,42 @@ services:
     restart: unless-stopped
     depends_on:
       # Only one broker profile runs at a time, so each dependency is optional.
+      kafka-init:
+        condition: service_completed_successfully
+        required: false
+      redpanda-init:
+        condition: service_completed_successfully
+        required: false
+
+  stream:
+    image: namma-transit-pulse/spark:local
+    build:
+      context: .
+      dockerfile: spark/Dockerfile
+    profiles: ["stream"]
+    command: ["python", "-m", "jobs.stream_positions"]
+    environment:
+      <<: *spark-env
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-transit}
+      POSTGRES_USER: ${POSTGRES_USER:-transit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      KAFKA_TOPIC_POSITIONS: ${KAFKA_TOPIC_POSITIONS:-bmtc.vehicle_positions}
+      KAFKA_TOPIC_ALERTS: ${KAFKA_TOPIC_ALERTS:-bmtc.alerts}
+      STREAM_TRIGGER: ${STREAM_TRIGGER:-10 seconds}
+      STREAM_STARTING_OFFSETS: ${STREAM_STARTING_OFFSETS:-latest}
+      STREAM_MAX_FUTURE_S: ${STREAM_MAX_FUTURE_S:-}
+    ports:
+      - "4040:4040"  # Spark UI: streaming tab shows batch durations and input rates
+    volumes:
+      - ./spark:/app/spark
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
       kafka-init:
         condition: service_completed_successfully
         required: false

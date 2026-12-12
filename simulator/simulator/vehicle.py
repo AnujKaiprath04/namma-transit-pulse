@@ -23,6 +23,7 @@ from simulator.gtfs_loader import FloatArray, Shape, Trip
 
 STOP_RADIUS_M = 25.0  # within this distance of a stop the bus counts as "at" it
 BEARING_LOOKAHEAD_M = 20.0
+MAX_SPEED_KMPH = 60.0  # top speed a city bus reaches between stops
 
 
 def build_schedule(trip: Trip) -> tuple[FloatArray, FloatArray]:
@@ -140,6 +141,13 @@ class Vehicle:
         factor = model.slowdown(tod, lat, lon, rain_mm_per_h)
         self.sched_t = min(self.sched_t + dt_s / factor, self.trip.end_s)
         self.dist_m = max(self._dist_at(self.sched_t), prev_dist)
+        # Some timetable segments in the unofficial feed imply impossible speeds (two stops
+        # 3 km apart, one minute apart). Cap the bus at a realistic top speed instead; it
+        # simply falls behind schedule there, as a real bus would.
+        max_step = MAX_SPEED_KMPH / 3.6 * dt_s
+        if self.dist_m - prev_dist > max_step:
+            self.dist_m = prev_dist + max_step
+            self.sched_t = float(np.interp(self.dist_m, self._dists, self._times))
 
         # Arriving at a new stop: add boarding-time variance on top of scheduled dwell.
         reached = self._reached_index(self.dist_m)

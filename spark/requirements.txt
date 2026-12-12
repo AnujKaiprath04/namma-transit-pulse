@@ -1,2 +1,8 @@
 pyspark==3.5.5
 delta-spark==3.2.1
+# Driver-side libraries for the streaming job (foreachBatch logic, Postgres, H3).
+numpy==2.4.6
+pandas==3.1.2
+pyarrow==26.0.1
+psycopg[binary]==3.3.9
+h3==4.5.1

@@ -11,7 +11,7 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
         download seed batch bronze silver gold batch-local simulate simulate-stop \
-        simulate-local simulate-dry stream \
+        simulate-local simulate-dry stream stream-stop live \
         test test-fast lint fmt typecheck
 
 help: ## Show this help
@@ -99,8 +99,14 @@ simulate-dry: ## Print a few simulated positions as JSON (no Kafka needed)
 	cd simulator && GTFS_MANIFEST=../data/gtfs/latest.json \
 		../$(PYTHON) -m simulator.main --dry-run --no-pacing --ticks 1 --max-vehicles 5
 
-stream: ## Spark Structured Streaming job (milestone 4)
-	@echo "The streaming job lands in milestone 4." && exit 1
+stream: env ## Start the streaming job (Kafka -> Delta, Postgres live tables, alerts)
+	$(COMPOSE) up -d --build stream
+	@echo "Streaming job starting (about 1 min). Spark UI: http://localhost:4040"
+
+stream-stop: ## Stop the streaming job (its checkpoints let it resume where it left off)
+	$(COMPOSE) stop stream
+
+live: up seed simulate stream ## Everything for the live map: stack, data, simulator, stream
 
 # ----------------------------------------------------------------- quality
 

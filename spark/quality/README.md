@@ -7,7 +7,7 @@ Great Expectations 1.x suites for the lake, defined in [`suites.py`](suites.py) 
 |---|---|---|
 | Silver | routes, stops, trips, calendar, stop_times, shapes, shape_lines | Primary keys unique and not null, coordinates inside the service area, GTFS times within 30 h, departure after arrival, every trip's route and service and every stop time's stop and trip exist |
 | Silver | vehicle_positions (newest 2 days) | No duplicate (vehicle, timestamp) after stream dedup, coordinates, speed, bearing and status values in range |
-| Gold | route_summary, stop_service_frequency, corridor_speed_hourly, headway_regularity, route_stop_delay | Mart keys unique, rates between 0 and 1, hours and weekdays valid, summaries point at real routes |
+| Gold | route_summary, stop_service_frequency, corridor_speed_hourly, headway_regularity, route_stop_delay, segment_travel_times | Mart keys unique, rates between 0 and 1, hours and weekdays valid, summaries point at real routes; segment travel times within an hour, segments at least 20 m, almost all under 15 min (a flood of outliers means the stop timing broke) |
 
 **Critical** expectations (the default) fail the job, so a DAG stops before `export` and the API
 keeps serving the last good tables. **Warning** expectations, such as Kannada names on at least

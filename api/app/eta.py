@@ -184,32 +184,38 @@ def predict_etas(
     if model is None:
         seg_s = ref
     else:
-        seg_s = np.empty(len(seg_from))
-        clock = now
         n = len(stops)
-        code = SERVICE_CLASS_CODES.get(service_class or "", -1)
-        # Predict one segment at a time so each segment's hour is the hour the bus reaches it.
-        for i, j in enumerate(seg_from):
-            local = clock.astimezone(IST)
-            x = np.array(
-                [
-                    [
-                        length[i],
-                        sched[i],
-                        local.hour,
-                        day_type(local.isoweekday()),
-                        j / max(n - 1, 1),
-                        (stops[j]["lat"] + stops[j + 1]["lat"]) / 2,
-                        (stops[j]["lon"] + stops[j + 1]["lon"]) / 2,
-                        code,
-                        delay,
-                    ]
-                ],
-                dtype=float,
-            )
-            out = float(_predict(model, x)[0])
-            seg_s[i] = out * ref[i] if model.target == "ratio" else out
-            clock = clock + timedelta(seconds=seg_s[i] * remaining[i])
+        base = np.column_stack(
+            [
+                length,
+                sched,
+                np.zeros(len(seg_from)),  # hour, filled below
+                np.zeros(len(seg_from)),  # day type, filled below
+                seg_from / max(n - 1, 1),
+                [(stops[j]["lat"] + stops[j + 1]["lat"]) / 2 for j in seg_from],
+                [(stops[j]["lon"] + stops[j + 1]["lon"]) / 2 for j in seg_from],
+                np.full(len(seg_from), SERVICE_CLASS_CODES.get(service_class or "", -1)),
+                np.full(len(seg_from), delay),
+            ]
+        ).astype(float)
+        # Each segment gets the hour the bus will reach it. That depends on the predictions
+        # themselves, so predict once with the timetable's clock, then again with the model's
+        # own if that moved any segment into another hour (rare: at most twice, in one batch).
+        seg_s = ref
+        for _ in range(2):
+            offsets = np.concatenate(([0.0], np.cumsum(seg_s * remaining)[:-1]))
+            local = [(now + timedelta(seconds=float(o))).astimezone(IST) for o in offsets]
+            hours = np.array([t.hour for t in local], dtype=float)
+            days = np.array([day_type(t.isoweekday()) for t in local], dtype=float)
+            if (
+                seg_s is not ref
+                and np.array_equal(hours, base[:, 2])
+                and np.array_equal(days, base[:, 3])
+            ):
+                break
+            base[:, 2], base[:, 3] = hours, days
+            out = _predict(model, base)
+            seg_s = out * ref if model.target == "ratio" else out
     eta = np.cumsum(seg_s * remaining)
     timetable = np.cumsum(sched * remaining)
     return [
@@ -227,5 +233,5 @@ def predict_etas(
 
 
 def _predict(model: LoadedModel, x: np.ndarray) -> np.ndarray:
-    dm = xgb.DMatrix(x, feature_names=FEATURES)
-    return np.asarray(model.booster.predict(dm))
+    # inplace_predict skips building a DMatrix: about 1 ms for a request's few segments.
+    return np.asarray(model.booster.inplace_predict(x), dtype=float)

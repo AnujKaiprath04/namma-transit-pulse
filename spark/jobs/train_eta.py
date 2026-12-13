@@ -3,7 +3,7 @@
 Why XGBoost on segments: travel time depends on interacting, non-linear things (hour x
 corridor, peak delay that compounds along a route, service class), which gradient-boosted
 trees learn from a few tens of thousands of rows in seconds, with no feature scaling and
-with a model small enough (a few hundred KB) to keep in Postgres.
+with a model small enough (a few MB) to keep in Postgres.
 
 Why a time-based split: the model will always predict the future from the past, so it is
 tested that way. The last 20% of segments by time is the test set, never seen in training;
@@ -241,7 +241,7 @@ def publish(
     dsn: str, version: str, booster: xgb.Booster, metrics: dict[str, Any], seconds: float
 ) -> None:
     """Store the model in Postgres (the API hot-reloads the newest version) and log the run."""
-    raw = bytes(booster.save_raw(raw_format="json"))
+    raw = bytes(booster.save_raw(raw_format="ubj"))  # binary JSON: ~40 % smaller, faster to load
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         cur.execute(
             "INSERT INTO serving.ml_models (model_name, version, features, metrics, model) "
@@ -294,7 +294,7 @@ def run(
 
     out = out_dir / version
     out.mkdir(parents=True, exist_ok=True)
-    booster.save_model(out / "model.json")
+    booster.save_model(out / "model.ubj")
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
     log.info("saved %s", out)
 

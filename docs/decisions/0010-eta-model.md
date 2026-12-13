@@ -60,8 +60,11 @@ feature list differs from its own, so training and serving cannot drift apart si
 
 - **Time-based split.** The last 20 % of segments by time is the test set; the 10 % before it
   drives early stopping. The model always predicts the future from the past, so it is tested
-  that way. An early run on half a simulated day tested on hours the training set had never
-  seen and lost to both baselines; a full simulated weekday fixed the coverage, not the split.
+  that way. The split needs history for every hour it tests: trained on one simulated day,
+  the test set was 8 to 11 pm, hours the model had never seen, and trees cannot extrapolate
+  (it predicted evening-peak times for the quiet late evening and lost to both baselines).
+  With two simulated weekdays the test hours have a day of history behind them, which is
+  also how it runs for real: the nightly retrain always has yesterday.
 - **Two baselines.** *Timetable*: the scheduled time, which is what a stop display shows today.
   *Historical*: the mean observed time for that route, direction, segment and hour in the
   training set (falling back to the segment's mean, then the timetable).
@@ -72,17 +75,44 @@ feature list differs from its own, so training and serving cannot drift apart si
   the historical baseline on the test set; otherwise the API keeps the previous model, or the
   timetable if there is none.
 
-## Results (simulated data, RESULTS_DATE)
+## Results (simulated data, 2026-12-13)
 
-RESULTS_TABLE
+Trained on 243,352 segments of simulated GPS (a few weekend hours, all of Monday and Tuesday
+morning, plus the next 34,764 for early stopping), tested on the 69,530 segments that
+followed (Tuesday 14:27 to 23:44 IST). Mean absolute error of the ETA, in seconds:
+
+| Method | 1 stop ahead | 3 stops | 5 stops | 10 stops | Bias per segment |
+|---|---|---|---|---|---|
+| **XGBoost** | **8.0** | **15.3** | **21.6** | **36.9** | -0.2 |
+| Historical average | 8.9 | 16.4 | 22.6 | 37.7 | -0.4 |
+| Timetable | 16.6 | 40.9 | 63.9 | 120.0 | -7.1 |
+
+What this says, honestly:
+
+- **Both data-driven methods halve the timetable's error, and the gap grows with distance**
+  (120 s against 37 s ten stops out), because the timetable ignores the peak and hotspot
+  slow-downs the simulator applies.
+- **XGBoost beats the historical lookup by about 10 % per segment, and by little at 10
+  stops.** The simulator's traffic is a small set of multipliers by hour and place (ADR
+  0004), which is exactly what a per-segment, per-hour average memorises. The model's edge
+  is that it generalises: it shares what it learns across segments, so it handles segments
+  and hours with thin history, where the lookup falls back to coarser averages.
+- **Feature importance** (gain share): timetabled time 0.32, segment length 0.16, location
+  0.17 (latitude and longitude), hour 0.09, service class 0.08, position along the trip
+  0.08, delay so far 0.06, day type 0.05.
+- With real GPS, where traffic interacts with weather, events and incidents, the gap to the
+  lookup would be the number to watch; this set-up is ready to measure it.
 
 ## Serving
 
-- The model is a few hundred KB of XGBoost JSON in a `BYTEA` column, next to its features and
-  test metrics. The API reloads the newest version at most once a minute, so a nightly
+- The model is about 6 MB of XGBoost UBJSON (binary JSON; around 190 trees of depth 9) in a
+  `BYTEA` column, next to its features and test metrics. The API reloads the newest version at most once a minute, so a nightly
   retrain needs no restart, and the Pipeline page shows the published model's scores.
-- `GET /vehicles/{id}/eta` predicts the bus's next stops one segment at a time (the first one
-  only for the part still ahead), about a millisecond per segment on one core. The live map's
+- `GET /vehicles/{id}/eta` predicts all of the bus's next segments in one batch (the first
+  one only for the part still ahead). Each segment gets the hour the bus will reach it,
+  which depends on the predictions, so it predicts once on the timetable's clock and again
+  only if the model's own clock moves a segment into another hour. The whole request,
+  database included, takes about 30 to 90 ms. The live map's
   bus drawer shows each arrival time and how far it is from the timetable.
 - Airflow's nightly `performance` DAG rebuilds the mart, checks it, and retrains after the
   export.

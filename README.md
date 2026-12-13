@@ -8,10 +8,31 @@ Kafka, Spark Structured Streaming and Delta Lake (medallion architecture) on 5,0
 detecting bus bunching and corridor congestion in real time, orchestrated by Airflow, deployed on
 AWS with Terraform and shown on a deck.gl live map.
 
-> **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator,
-> streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls), the
-> dashboard (live map plus six pages), Airflow DAGs, Great Expectations checks and the
-> Terraform deploy to AWS. Next: screenshots, a demo GIF and the docs pass.
+> **Honest framing:** the GPS positions are simulated (BMTC's live feed is not public) and the
+> timetable is an unofficial GTFS feed. The pipeline is built so that a real GTFS-Realtime feed
+> can replace the simulator without downstream changes ([below](#what-id-do-with-real-gtfs-rt)).
+
+| Route Health | Alerts |
+|---|---|
+| [![Route Health: headways, bunching timeline and live delay for one route](docs/media/route-health.png)](docs/media/route-health.png) | [![Alerts: bunching, stall and congestion alerts over time and as a feed](docs/media/alerts.png)](docs/media/alerts.png) |
+| **Pipeline** | **About** |
+| [![Pipeline: component health, stream micro-batch timings and table freshness](docs/media/pipeline.png)](docs/media/pipeline.png) | [![About: architecture and credits inside the app](docs/media/about.png)](docs/media/about.png) |
+
+All screenshots come from `make screenshots`, which also records the live-map demo GIF
+(`web/scripts/capture.mjs`).
+
+## What it shows off
+
+| Area | What is in it |
+|---|---|
+| Streaming | Kafka (KRaft) or Redpanda; Spark Structured Streaming with three queries on one source: exactly-once Delta bronze, a `foreachBatch` that map-matches GPS onto route shapes and raises bunching and stall alerts, and watermarked 5-minute H3 congestion windows |
+| Lakehouse | Delta Lake bronze / silver / gold on MinIO or S3; idempotent jobs (`replaceWhere`, `MERGE`, atomic overwrite, `txnAppId`) |
+| Batch | GTFS with times past 24:00, Kannada stop names, 2.1 M stop times; corridor speeds, headway regularity and per-stop delay from GPS history |
+| Quality | 13 Great Expectations suites over silver and gold, run before every export; results on the Pipeline page |
+| Orchestration | Airflow DAGs running the Spark image through a locked-down Docker socket proxy |
+| Serving | FastAPI over Postgres serving tables: REST, a diffing WebSocket, what-if controls that steer the simulator through Kafka |
+| UI | Next.js, MapLibre + deck.gl live map of 300+ buses, ECharts; light and dark mode; phone layout |
+| Infra | Docker Compose profiles for a 16 GB laptop; Terraform for AWS (S3, EC2, IAM, Glue, optional MSK) with offline plan tests; GitHub Actions CI |
 
 ## Architecture
 
@@ -34,7 +55,17 @@ flowchart LR
 
 ## Quickstart
 
-Requirements: Docker with Compose v2, GNU Make, about 8 GB of free RAM (16 GB laptop is fine).
+Requirements: Docker with Compose v2.24 or newer, GNU Make, about 8 GB of free RAM (a 16 GB
+laptop is fine) and 10 GB of disk. Nothing else: every job runs in a container.
+
+```bash
+git clone https://github.com/AnujKaiprath04/namma-transit-pulse.git
+cd namma-transit-pulse
+make live      # everything below in one go; the first run builds images and downloads GTFS
+```
+
+Then open http://localhost:3000: buses start moving within a minute or two of the stream
+starting. Step by step, the same thing is:
 
 ```bash
 make up        # Kafka (KRaft), MinIO + lakehouse bucket, Postgres 16
@@ -68,6 +99,15 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 | `make down` | Stop everything, keep data |
 
 MinIO console: http://localhost:9001 (credentials in `.env`).
+
+**If something is off:**
+- *Map shows no buses:* `make ps` should list `simulator` and `stream` as running; the stream
+  takes about a minute to start, then writes every 10 seconds (`make logs s=stream`).
+- *Low on RAM:* use `make up-lite` (Redpanda instead of Kafka) and set `SIM_MAX_VEHICLES=150`
+  in `.env`.
+- *Port already in use:* every published port is a variable in `.env` (`API_PORT`,
+  `WEB_PORT`, `POSTGRES_PORT`, ...).
+- *Start over:* `make clean` deletes the volumes and the local lake (it asks first).
 
 ## Deploy to AWS
 
@@ -142,6 +182,43 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
   destroy, with the managed path (MSK, Glue/Athena) shown where it matters (ADR 0009).
 - **MinIO community build.** MinIO stopped publishing Docker images in 2025, so the stack uses
   the `pgsty/minio` drop-in build of the same server.
+
+## What I'd do with real GTFS-RT
+
+The simulator already emits the fields of a GTFS-Realtime `VehiclePosition` (vehicle, trip,
+route, position, bearing, speed, stop sequence, status, occupancy, timestamp) as JSON on
+`bmtc.vehicle_positions`, so the change is at the edge of the system:
+
+1. **An ingest service instead of the simulator.** Poll the feed's protobuf endpoint (usually
+   every 10 to 30 seconds), decode `FeedMessage` with `gtfs-realtime-bindings`, and publish one
+   message per entity keyed by `vehicle_id`. Keep the raw protobuf bytes in bronze too, so a
+   parsing bug can be fixed by replaying.
+2. **Turn on the checks the simulator does not need.** `STREAM_MAX_FUTURE_S=300` to reject
+   clock-skewed devices. The existing (`vehicle_id`, `timestamp`) deduplication starts to
+   matter, because pollers see the same position twice, and so does the 2-minute watermark,
+   because real devices report late and in bursts.
+3. **Match trips that are not announced.** Real feeds often omit or reuse `trip_id`. The
+   map-matcher would fall back to matching the bus to the nearest shape of its route and the
+   closest scheduled trip by time.
+4. **Use `TripUpdates` and `Alerts` too.** Predicted arrivals give a second delay source to
+   check the GPS-derived one against, and service alerts explain detours that today would show
+   up as off-route buses.
+5. **Measure the feed itself.** Freshness per vehicle, share of buses reporting, and update
+   interval belong on the Pipeline page, because a real feed degrades silently.
+6. **Replace simulated ground truth.** The delay model and the what-if panel go away; the
+   performance marts and the XGBoost ETA stretch goal become meaningful, because the
+   delays are no longer ones the simulator invented.
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md): components, the life of one GPS message, alert
+  rules, idempotency, failure and recovery, scaling notes
+- [docs/data-dictionary.md](docs/data-dictionary.md): every table, its grain and columns
+- [docs/decisions/](docs/decisions/README.md): nine ADRs, one per decision that shaped the
+  project
+- Per component: [simulator](simulator/README.md), [spark/quality](spark/quality/README.md),
+  [api](api/README.md), [web](web/README.md), [airflow](airflow/README.md),
+  [infra/terraform](infra/terraform/README.md)
 
 ## Honest framing
 

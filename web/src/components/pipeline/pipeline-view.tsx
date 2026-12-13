@@ -132,7 +132,7 @@ function Flow({ health, loading }: { health: Health | undefined; loading: boolea
   const exportAge = ageSince(health?.last_export_at);
   const steps: { name: string; detail: string; ok: boolean | null }[] = [
     { name: "Simulator", detail: "GTFS-RT style pings", ok: streamAge == null ? null : streamAge < 120 },
-    { name: "Kafka", detail: health?.kafka.detail ?? "bmtc.gps_raw", ok: health ? health.kafka.ok : null },
+    { name: "Kafka", detail: health?.kafka.detail ?? "bmtc.vehicle_positions", ok: health ? health.kafka.ok : null },
     { name: "Spark streaming", detail: streamAge == null ? "no batches" : `batch ${formatAge(streamAge)}`, ok: streamAge == null ? null : streamAge < 120 },
     { name: "Delta lake", detail: "bronze, silver, gold", ok: streamAge == null ? null : streamAge < 120 },
     { name: "Postgres", detail: exportAge == null ? "serving schema" : `export ${formatAge(exportAge)}`, ok: health ? health.postgres.ok : null },

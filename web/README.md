@@ -49,6 +49,14 @@ make web-dev
 - **MapLibre's worker is copied into `public/vendor/`** before dev and build (Turbopack does
   not emit it), and `setWorkerUrl` points MapLibre at it.
 
+## Screenshots and demo GIF
+
+`make screenshots` (from the repo root, with `make live` running) runs
+`scripts/capture.mjs`: Playwright opens every page at 1440 x 900, 2x, in dark mode, plus the
+live map in light mode, with a route selected, and on a phone, then records the live map and
+turns it into `docs/media/demo.gif` with ffmpeg. Point it at a deployment with
+`make screenshots SHOT_URL=http://<host>`.
+
 ## API types
 
 `src/lib/api-schema.ts` is generated from `api/openapi.json`; do not edit it by hand.

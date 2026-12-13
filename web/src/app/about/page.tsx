@@ -21,7 +21,7 @@ const LANES: { title: string; boxes: Box[] }[] = [
   {
     title: "Ingest",
     boxes: [
-      { name: "Kafka (KRaft)", tech: "bmtc.gps_raw", note: "Keyed by vehicle; compacted bmtc.sim_control topic for what-if" },
+      { name: "Kafka (KRaft)", tech: "bmtc.vehicle_positions", note: "Keyed by vehicle; compacted bmtc.sim_control topic for what-if" },
       { name: "Batch load", tech: "Spark", note: "GTFS text files into bronze, partitioned by feed version" },
     ],
   },

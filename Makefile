@@ -13,7 +13,7 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
         download seed batch bronze silver gold batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
         db-migrate performance export serve quality weather api api-stop api-local api-types \
-        web web-stop web-dev web-check edge edge-stop \
+        web web-stop web-dev web-check screenshots edge edge-stop \
         tf-init tf-check tf-plan tf-apply tf-destroy tf-output tf-crawl \
         test test-fast test-dags lint fmt typecheck
 
@@ -161,6 +161,10 @@ web-dev: ## Run the dashboard with hot reload (needs Node 22 and the API on :800
 
 web-check: ## Dashboard lint, type check, unit tests and production build
 	cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+
+SHOT_URL ?= http://localhost:3000
+screenshots: ## README screenshots + demo GIF into docs/media (needs `make live` running, ffmpeg)
+	cd web && npm install && npx playwright install chromium && node scripts/capture.mjs $(SHOT_URL)
 
 edge: env ## Start Caddy on :80 serving the dashboard at / and the API at /api (used on AWS)
 	$(COMPOSE) up -d proxy

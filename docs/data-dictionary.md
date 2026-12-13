@@ -1,5 +1,8 @@
 # Data dictionary
 
+Every table in the lake and the serving database, by layer. Lake tables live under
+`LAKE_ROOT/<layer>/<table>`; times are IST (the Spark session time zone).
+
 ## Silver
 
 | Table | Key | Notes |
@@ -37,13 +40,26 @@
 | gold.headway_regularity | route x direction x hour | `headways`, `mean_headway_s`, `headway_cov` (std / mean), `bunching_rate` (share of headways < 0.25 x mean); measured at each trip's shape midpoint |
 | gold.route_stop_delay | route x direction x stop sequence | `avg_delay_s`, `p90_delay_s`, `observations` |
 
+## Weather (`make weather`, Airflow `weather` hourly)
+
+| Table | Grain | Columns |
+|---|---|---|
+| bronze.weather_raw | one Open-Meteo response per hour fetched | `fetch_hour` (key), `fetched_at`, `source_url`, `payload` (raw JSON) |
+| silver.weather_hourly | IST hour | `ts` (key), `temperature_c`, `humidity_pct`, `precipitation_mm`, `rain_mm`, `weather_code`, `wind_kmph`, `is_forecast`, `fetched_at`; MERGEd, so a later fetch replaces a forecast with the observation |
+
+## Quality (`make quality`)
+
+Not a table of its own: each suite run writes one row to `serving.pipeline_runs` with job name
+`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 13 suites and
+their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
+
 ## Serving (Postgres)
 
 | Table | Notes |
 |---|---|
 | serving.live_vehicles | Latest position per bus (upserted each batch); buses silent for 3 simulated minutes are removed |
 | serving.live_alerts | `alert_type` bunching / stall / congestion, `severity` warning / critical, `details` JSON; kept 24 h |
-| serving.pipeline_runs | One row per streaming micro-batch (`stream_positions.live`) or batch job (`export_serving`): rows, details JSON (input rows, rejects, alerts, duration, rows/s) |
+| serving.pipeline_runs | One row per streaming micro-batch (`stream_positions.live`), batch job (`export_serving`), quality suite (`quality.<layer>.<table>`) or Airflow DAG run (`airflow.<dag_id>`): status (running / success / failed), rows, details JSON |
 | serving.routes | Copy of gold.route_summary; trigram indexes for search |
 | serving.route_variants | Most-used shape and headsign per route and direction |
 | serving.route_stops | Ordered stops of one representative trip per variant, `dist_m` along the shape |

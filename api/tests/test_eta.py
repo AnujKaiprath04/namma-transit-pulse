@@ -41,7 +41,10 @@ def publish(test_db: str) -> Iterator[object]:
                             "target": "ratio",
                             "typical_speed_kmph": 18.0,
                             "rows": {"train": 100, "valid": 10, "test": 20},
-                            "test_period": {"from": "2026-12-14T00:00:00", "to": "2026-12-14T06:00:00"},
+                            "test_period": {
+                                "from": "2026-12-14T00:00:00",
+                                "to": "2026-12-14T06:00:00",
+                            },
                             "segment": {"xgboost": {"mae_s": 12.0}, "timetable": {"mae_s": 20.0}},
                             "horizon": {"xgboost": {"mae_5_stops_s": 50.0}},
                             "feature_importance": {f: 0.1 for f in features},

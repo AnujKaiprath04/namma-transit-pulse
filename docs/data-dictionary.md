@@ -39,6 +39,7 @@ Every table in the lake and the serving database, by layer. Lake tables live und
 | gold.corridor_speed_hourly | H3 cell (res 8) x hour x weekday (1 = Monday) | `avg_speed_kmph`, `median_speed_kmph`, `observations`, `vehicles`; rows near a stop excluded |
 | gold.headway_regularity | route x direction x hour | `headways`, `mean_headway_s`, `headway_cov` (std / mean), `bunching_rate` (share of headways < 0.25 x mean); measured at each trip's shape midpoint |
 | gold.route_stop_delay | route x direction x stop sequence | `avg_delay_s`, `p90_delay_s`, `observations` |
+| gold.segment_travel_times | bus x trip run x stop-to-stop segment (`make eta`) | `travel_s` (interpolated stop crossings from GPS), `entry_ts`, `from_seq`/`to_seq`, stop ids, and the ETA model's features: `seg_length_m`, `sched_s`, `hour`, `day_type` (0 Mon-Fri, 1 Sat, 2 Sun; `weekday` is kept for analysis), `seq_frac` (position along the trip), `mid_lat`, `mid_lon`, `service_class_code`, `entry_delay_s`; partitioned by `service_date` (ADR 0010) |
 
 ## Weather (`make weather`, Airflow `weather` hourly)
 
@@ -50,7 +51,7 @@ Every table in the lake and the serving database, by layer. Lake tables live und
 ## Quality (`make quality`)
 
 Not a table of its own: each suite run writes one row to `serving.pipeline_runs` with job name
-`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 13 suites and
+`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 14 suites and
 their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
 
 ## Serving (Postgres)
@@ -62,7 +63,8 @@ their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
 | serving.pipeline_runs | One row per streaming micro-batch (`stream_positions.live`), batch job (`export_serving`), quality suite (`quality.<layer>.<table>`) or Airflow DAG run (`airflow.<dag_id>`): status (running / success / failed), rows, details JSON |
 | serving.routes | Copy of gold.route_summary; trigram indexes for search |
 | serving.route_variants | Most-used shape and headsign per route and direction |
-| serving.route_stops | Ordered stops of one representative trip per variant, `dist_m` along the shape |
+| serving.route_stops | Ordered stops of one representative trip per variant, `dist_m` along the shape, `sched_offset_s` (timetabled seconds from the first stop) |
 | serving.shapes | `coords` JSONB `[[lon, lat], ...]` simplified to 5 m, `length_m` |
 | serving.stops | Stops with `stop_name_kn`, `weekday_departures`, `routes_serving` |
 | serving.corridor_speed_hourly, headway_regularity, route_stop_delay | Copies of the gold performance marts |
+| serving.ml_models | `model_name`, `version` (key), `trained_at`, `features` and `metrics` JSONB, `model` (XGBoost JSON bytes); written by `jobs.train_eta` only when the model beats the historical baseline; the API loads the newest version |

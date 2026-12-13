@@ -18,7 +18,8 @@ multiplier generalise across short and long segments far better than trees predi
 seconds, which have to relearn every segment's length.
 
 Metrics are reported per segment and for ETAs 1, 3, 5 and 10 stops ahead, where errors add
-up. A model that does not beat the historical baseline on the test set is not published.
+up and any bias compounds. A model that does not beat the historical baseline on the test
+set is not published.
 
 Usage:
     python -m jobs.train_eta [--min-rows 2000] [--no-publish]
@@ -53,21 +54,27 @@ MODEL_NAME = "eta_segment"
 TARGET = "travel_s"
 HORIZONS = (1, 3, 5, 10)
 PARAMS: dict[str, Any] = {
-    "objective": "reg:absoluteerror",  # optimise MAE directly: robust to breakdown outliers
+    # Squared error predicts the mean, which is what ETAs need: an ETA is a sum of segments,
+    # and summing medians (what an absolute-error objective predicts) under-estimates it
+    # because travel times are skewed to the slow side.
+    "objective": "reg:squarederror",
     "tree_method": "hist",
-    "max_depth": 7,
-    "learning_rate": 0.1,
+    "max_depth": 9,
+    "learning_rate": 0.05,
     "min_child_weight": 5,
     "subsample": 0.8,
     "colsample_bytree": 0.9,
     "seed": 42,
 }
 NUM_ROUNDS = 800
+WEIGHT_POWER = 1.0
 EARLY_STOPPING = 50
 RUN_KEYS = ["vehicle_id", "trip_id", "service_date"]
 
 
-def time_split(df: pd.DataFrame, test_frac: float = 0.2, valid_frac: float = 0.1) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def time_split(
+    df: pd.DataFrame, test_frac: float = 0.2, valid_frac: float = 0.1
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Train / validation / test by entry time, so nothing from the future leaks backwards."""
     df = df.sort_values("entry_epoch_s").reset_index(drop=True)
     n = len(df)
@@ -80,11 +87,11 @@ def timetable_baseline(df: pd.DataFrame, fallback_kmph: float) -> np.ndarray:
     """Scheduled time; segments the timetable gives zero seconds get length / typical speed."""
     by_speed = df["seg_length_m"].to_numpy() / (fallback_kmph / 3.6)
     sched = df["sched_s"].to_numpy(dtype=float)
-    return np.where(sched > 0, sched, by_speed)
+    return np.asarray(np.where(sched > 0, sched, by_speed), dtype=float)
 
 
 def historical_baseline(train: pd.DataFrame, df: pd.DataFrame, fallback: np.ndarray) -> np.ndarray:
-    """Mean training time per (route, direction, segment, hour), then per segment, then timetable."""
+    """Mean training time per (route, direction, segment, hour), else per segment or timetable."""
     fine = train.groupby(["route_id", "direction_id", "from_seq", "hour"])[TARGET].mean()
     coarse = train.groupby(["route_id", "direction_id", "from_seq"])[TARGET].mean()
     keys_fine = pd.MultiIndex.from_frame(df[["route_id", "direction_id", "from_seq", "hour"]])
@@ -142,14 +149,22 @@ def horizon_windows(test: pd.DataFrame) -> pd.DataFrame:
     return windows
 
 
-def horizon_metrics(windows: pd.DataFrame, preds: dict[str, np.ndarray]) -> dict[str, dict[str, float]]:
+def horizon_metrics(
+    windows: pd.DataFrame, preds: dict[str, np.ndarray]
+) -> dict[str, dict[str, float]]:
     """MAE of the summed segment predictions against the real time, per horizon."""
-    frame = windows[["window_id", "horizon", TARGET]].assign(**{f"p_{k}": v for k, v in preds.items()})
+    frame = windows[["window_id", "horizon", TARGET]].assign(
+        **{f"p_{k}": v for k, v in preds.items()}
+    )
     sums = frame.groupby(["window_id", "horizon"]).sum(numeric_only=True).reset_index()
     out: dict[str, dict[str, float]] = {}
     for k in preds:
         err = (sums[f"p_{k}"] - sums[TARGET]).abs()
-        out[k] = {f"mae_{h}_stops_s": round(float(err[sums["horizon"] == h].mean()), 1) for h in HORIZONS if (sums["horizon"] == h).any()}
+        out[k] = {
+            f"mae_{h}_stops_s": round(float(err[sums["horizon"] == h].mean()), 1)
+            for h in HORIZONS
+            if (sums["horizon"] == h).any()
+        }
     return out
 
 
@@ -159,14 +174,14 @@ def train(df: pd.DataFrame) -> tuple[xgb.Booster, dict[str, Any]]:
     typical_kmph = float((train_df["seg_length_m"].sum() / train_df[TARGET].sum()) * 3.6)
 
     def matrix(frame: pd.DataFrame) -> xgb.DMatrix:
-        # Target: travel time as a multiple of the timetable (see module docstring), weighted
-        # by the timetable time so that minimising weighted MAE on the ratio is minimising
-        # MAE in seconds.
+        # Target: travel time as a multiple of the timetable (see module docstring). With
+        # weight ref ** WEIGHT_POWER: 2 makes the loss exactly squared error in seconds, 1
+        # gives long segments less say, 0 treats every segment alike.
         ref = timetable_baseline(frame, typical_kmph)
         return xgb.DMatrix(
             frame[FEATURES],
             label=frame[TARGET].to_numpy() / ref,
-            weight=ref,
+            weight=ref**WEIGHT_POWER,
             feature_names=FEATURES,
         )
 
@@ -183,7 +198,8 @@ def train(df: pd.DataFrame) -> tuple[xgb.Booster, dict[str, Any]]:
     def model_pred(frame: pd.DataFrame) -> np.ndarray:
         dm = xgb.DMatrix(frame[FEATURES], feature_names=FEATURES)
         ratio = booster.predict(dm, iteration_range=(0, booster.best_iteration + 1))
-        return np.asarray(ratio) * timetable_baseline(frame, typical_kmph)
+        out: np.ndarray = np.asarray(ratio, dtype=float) * timetable_baseline(frame, typical_kmph)
+        return out
 
     timetable = timetable_baseline(test_df, typical_kmph)
     preds = {
@@ -203,7 +219,7 @@ def train(df: pd.DataFrame) -> tuple[xgb.Booster, dict[str, Any]]:
             "timetable": win_timetable,
         },
     )
-    gain = booster.get_score(importance_type="gain")
+    gain = {k: float(np.sum(v)) for k, v in booster.get_score(importance_type="gain").items()}
     total_gain = sum(gain.values()) or 1.0
     metrics: dict[str, Any] = {
         "rows": {"train": len(train_df), "valid": len(valid_df), "test": len(test_df)},
@@ -215,15 +231,15 @@ def train(df: pd.DataFrame) -> tuple[xgb.Booster, dict[str, Any]]:
         "best_iteration": int(booster.best_iteration),
         "segment": seg,
         "horizon": hor,
-        "feature_importance": {
-            f: round(gain.get(f, 0.0) / total_gain, 3) for f in FEATURES
-        },
+        "feature_importance": {f: round(gain.get(f, 0.0) / total_gain, 3) for f in FEATURES},
         "typical_speed_kmph": round(typical_kmph, 1),
     }
     return booster, metrics
 
 
-def publish(dsn: str, version: str, booster: xgb.Booster, metrics: dict[str, Any], seconds: float) -> None:
+def publish(
+    dsn: str, version: str, booster: xgb.Booster, metrics: dict[str, Any], seconds: float
+) -> None:
     """Store the model in Postgres (the API hot-reloads the newest version) and log the run."""
     raw = bytes(booster.save_raw(raw_format="json"))
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
@@ -236,11 +252,17 @@ def publish(dsn: str, version: str, booster: xgb.Booster, metrics: dict[str, Any
             "INSERT INTO serving.pipeline_runs "
             "(job_name, status, started_at, finished_at, rows_written, details) "
             "VALUES ('ml.train_eta', 'success', now() - make_interval(secs => %s), now(), %s, %s)",
-            (seconds, metrics["rows"]["train"], Jsonb({"version": version, **metrics["segment"]["xgboost"]})),
+            (
+                seconds,
+                metrics["rows"]["train"],
+                Jsonb({"version": version, **metrics["segment"]["xgboost"]}),
+            ),
         )
 
 
-def run(settings: Settings, min_rows: int, do_publish: bool, out_dir: Path) -> dict[str, Any] | None:
+def run(
+    settings: Settings, min_rows: int, do_publish: bool, out_dir: Path
+) -> dict[str, Any] | None:
     """Load the segment mart, train, evaluate, and publish if the model beats the baselines."""
     started = time.monotonic()
     spark = get_spark("train_eta", settings)
@@ -253,7 +275,9 @@ def run(settings: Settings, min_rows: int, do_publish: bool, out_dir: Path) -> d
     finally:
         spark.stop()
     if len(df) < min_rows:
-        log.warning("only %d segments (need %d): let the stream collect more GPS", len(df), min_rows)
+        log.warning(
+            "only %d segments (need %d): let the stream collect more GPS", len(df), min_rows
+        )
         return None
 
     booster, metrics = train(df)

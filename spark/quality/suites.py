@@ -303,9 +303,14 @@ GOLD.append(
             gxe.ExpectColumnValuesToBeBetween(column="seg_length_m", min_value=20),
             gxe.ExpectColumnValuesToBeBetween(column="hour", min_value=0, max_value=23),
             gxe.ExpectColumnValuesToBeBetween(column="weekday", min_value=1, max_value=7),
+            gxe.ExpectColumnValuesToBeBetween(column="day_type", min_value=0, max_value=2),
             gxe.ExpectColumnValuesToBeBetween(column="seq_frac", min_value=0, max_value=1),
-            gxe.ExpectColumnValuesToBeBetween(column="mid_lat", min_value=LAT_MIN, max_value=LAT_MAX),
-            gxe.ExpectColumnValuesToBeBetween(column="mid_lon", min_value=LON_MIN, max_value=LON_MAX),
+            gxe.ExpectColumnValuesToBeBetween(
+                column="mid_lat", min_value=LAT_MIN, max_value=LAT_MAX
+            ),
+            gxe.ExpectColumnValuesToBeBetween(
+                column="mid_lon", min_value=LON_MIN, max_value=LON_MAX
+            ),
             # Most segments should be close to the timetable; a flood of 5x outliers means the
             # crossing-time interpolation broke, not that traffic got five times worse.
             gxe.ExpectColumnValuesToBeBetween(

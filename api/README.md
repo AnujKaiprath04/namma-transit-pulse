@@ -21,6 +21,8 @@ once `make performance` has built them) from the lake; the streaming job fills t
 | GET | `/routes/{route_id}/headways` | Headway mean, CoV, bunching rate by hour; stop-by-stop delay |
 | GET | `/stops/near?lat&lon&radius&limit` | Stops within `radius` m, nearest first |
 | GET | `/vehicles/live?bbox=&route_id=` | Active buses; `bbox` = minLon,minLat,maxLon,maxLat |
+| GET | `/vehicles/{vehicle_id}/eta?limit=` | Arrival estimates for the bus's next stops: XGBoost model if one is published, else the timetable |
+| GET | `/models/eta` | The published ETA model's version, test-set scores against the baselines, feature importance (404 before `make eta`) |
 | WS | `/ws/live` | Snapshot, then changed buses + removed ids + new alerts every ~2 s |
 | GET | `/alerts?type&since&route_id&limit` | Alert history, newest first (`since` is simulated time) |
 | GET | `/corridors` | Named corridors (ORR, Hosur Rd, Bellary Rd, Old Madras Rd, Mysore Rd) |

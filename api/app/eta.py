@@ -41,7 +41,7 @@ FEATURES: list[str] = [
     "seg_length_m",
     "sched_s",
     "hour",
-    "weekday",
+    "day_type",
     "seq_frac",
     "mid_lat",
     "mid_lon",
@@ -56,6 +56,13 @@ SERVICE_CLASS_CODES: dict[str, int] = {
     "Vajra Vistara": 4,
     "Vayu Vajra": 5,
 }
+
+
+def day_type(isoweekday: int) -> int:
+    """0 Monday-Friday, 1 Saturday, 2 Sunday (same as spark/common/eta.py)."""
+    return 0 if isoweekday <= 5 else isoweekday - 5
+
+
 DEFAULT_KMPH = 18.0  # reference speed for segments the timetable gives zero seconds
 
 
@@ -100,7 +107,7 @@ class ModelStore:
                 "ORDER BY trained_at DESC LIMIT 1",
                 (MODEL_NAME,),
             )
-        except Exception as exc:  # noqa: BLE001 - table missing before db-migrate: no model
+        except Exception as exc:  # table missing before db-migrate: no model
             log.warning("cannot read serving.ml_models: %s", exc)
             return
         if latest is None or (self.model and self.model.version == latest["version"]):
@@ -113,7 +120,12 @@ class ModelStore:
         if row is None:
             return
         if list(row["features"]) != FEATURES:
-            log.error("model %s has features %s, expected %s: ignored", row["version"], row["features"], FEATURES)
+            log.error(
+                "model %s has features %s, expected %s: ignored",
+                row["version"],
+                row["features"],
+                FEATURES,
+            )
             return
         booster = xgb.Booster()
         booster.load_model(bytearray(row["model"]))
@@ -182,15 +194,15 @@ def predict_etas(
             x = np.array(
                 [
                     [
-                    length[i],
-                    sched[i],
-                    local.hour,
-                    local.isoweekday(),
-                    j / max(n - 1, 1),
-                    (stops[j]["lat"] + stops[j + 1]["lat"]) / 2,
-                    (stops[j]["lon"] + stops[j + 1]["lon"]) / 2,
-                    code,
-                    delay,
+                        length[i],
+                        sched[i],
+                        local.hour,
+                        day_type(local.isoweekday()),
+                        j / max(n - 1, 1),
+                        (stops[j]["lat"] + stops[j + 1]["lat"]) / 2,
+                        (stops[j]["lon"] + stops[j + 1]["lon"]) / 2,
+                        code,
+                        delay,
                     ]
                 ],
                 dtype=float,

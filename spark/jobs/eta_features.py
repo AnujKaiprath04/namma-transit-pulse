@@ -27,7 +27,7 @@ from pyspark.sql import types as T
 
 from common.config import Settings, load_settings
 from common.delta_io import overwrite_table, table_exists
-from common.eta import service_class_code, stop_crossing_times, valid_segment
+from common.eta import day_type, service_class_code, stop_crossing_times, valid_segment
 from common.spark_session import get_spark
 
 log = logging.getLogger("eta_features")
@@ -50,6 +50,7 @@ SEGMENT_SCHEMA = T.StructType(
         T.StructField("sched_s", T.DoubleType(), False),
         T.StructField("hour", T.IntegerType(), False),
         T.StructField("weekday", T.IntegerType(), False),
+        T.StructField("day_type", T.IntegerType(), False),
         T.StructField("seq_frac", T.DoubleType(), False),
         T.StructField("mid_lat", T.DoubleType(), False),
         T.StructField("mid_lon", T.DoubleType(), False),
@@ -94,6 +95,7 @@ def segments_for_run(pings: pd.DataFrame, stops: pd.DataFrame, service_code: int
                 "sched_s": float(max(stops.at[k + 1, "arrival_s"] - stops.at[k, "arrival_s"], 0)),
                 "hour": int(local.hour),
                 "weekday": int(local.day_of_week) + 1,
+                "day_type": day_type(int(local.day_of_week) + 1),
                 "seq_frac": k / max(n - 1, 1),
                 "mid_lat": float((stops.at[k, "lat"] + stops.at[k + 1, "lat"]) / 2),
                 "mid_lon": float((stops.at[k, "lon"] + stops.at[k + 1, "lon"]) / 2),
@@ -112,23 +114,20 @@ def build_segment_travel_times(
     routes: DataFrame,
 ) -> DataFrame:
     """Time every observed stop-to-stop segment in `gps`."""
-    runs = (
-        gps.where(
-            F.col("matched_trip")
-            & ~F.col("off_route")
-            & F.col("dist_along_shape_m").isNotNull()
-            & F.col("trip_id").isNotNull()
-        )
-        .select(
-            "vehicle_id",
-            "trip_id",
-            "route_id",
-            "direction_id",
-            F.col("event_date").alias("service_date"),
-            F.col("event_ts").cast("double").alias("epoch_s"),
-            F.col("dist_along_shape_m").alias("dist_m"),
-            F.coalesce(F.col("schedule_deviation_s"), F.lit(0)).cast("double").alias("deviation_s"),
-        )
+    runs = gps.where(
+        F.col("matched_trip")
+        & ~F.col("off_route")
+        & F.col("dist_along_shape_m").isNotNull()
+        & F.col("trip_id").isNotNull()
+    ).select(
+        "vehicle_id",
+        "trip_id",
+        "route_id",
+        "direction_id",
+        F.col("event_date").alias("service_date"),
+        F.col("event_ts").cast("double").alias("epoch_s"),
+        F.col("dist_along_shape_m").alias("dist_m"),
+        F.coalesce(F.col("schedule_deviation_s"), F.lit(0)).cast("double").alias("deviation_s"),
     )
     # Only the trips that were observed: a few thousand trips x ~40 stops, small enough to
     # broadcast to every task as a plain dict.
@@ -150,7 +149,7 @@ def build_segment_travel_times(
         .where(F.col("dist_m").isNotNull())
         .toPandas()
     )
-    stops_by_trip = {tid: grp for tid, grp in trip_stops.groupby("trip_id")}
+    stops_by_trip = {tid: grp for tid, grp in pd.DataFrame(trip_stops).groupby("trip_id")}
     classes = {
         r["route_id"]: service_class_code(r["service_class"])
         for r in routes.select("route_id", "service_class").collect()

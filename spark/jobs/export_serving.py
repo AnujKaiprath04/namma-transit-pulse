@@ -80,7 +80,14 @@ def primary_variants(trips: DataFrame) -> DataFrame:
     return counts.withColumn("rk", F.row_number().over(w)).where("rk = 1").drop("rk")
 
 
-ROUTE_STOP_COLS = ["route_id", "direction_id", "stop_sequence", "stop_id", "dist_m", "sched_offset_s"]
+ROUTE_STOP_COLS = [
+    "route_id",
+    "direction_id",
+    "stop_sequence",
+    "stop_id",
+    "dist_m",
+    "sched_offset_s",
+]
 
 
 def route_stops(variants: DataFrame, trips: DataFrame, stop_times: DataFrame) -> DataFrame:

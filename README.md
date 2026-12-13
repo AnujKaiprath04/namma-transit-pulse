@@ -28,7 +28,8 @@ All screenshots come from `make screenshots`, which also records the live-map de
 | Streaming | Kafka (KRaft) or Redpanda; Spark Structured Streaming with three queries on one source: exactly-once Delta bronze, a `foreachBatch` that map-matches GPS onto route shapes and raises bunching and stall alerts, and watermarked 5-minute H3 congestion windows |
 | Lakehouse | Delta Lake bronze / silver / gold on MinIO or S3; idempotent jobs (`replaceWhere`, `MERGE`, atomic overwrite, `txnAppId`) |
 | Batch | GTFS with times past 24:00, Kannada stop names, 2.1 M stop times; corridor speeds, headway regularity and per-stop delay from GPS history |
-| Quality | 13 Great Expectations suites over silver and gold, run before every export; results on the Pipeline page |
+| Quality | 14 Great Expectations suites over silver and gold, run before every export; results on the Pipeline page |
+| Machine learning | XGBoost model of stop-to-stop travel times, trained nightly on segments timed from GPS, tested against timetable and historical baselines on a time-based split, published only when it wins, and served as live per-stop ETAs |
 | Orchestration | Airflow DAGs running the Spark image through a locked-down Docker socket proxy |
 | Serving | FastAPI over Postgres serving tables: REST, a diffing WebSocket, what-if controls that steer the simulator through Kafka |
 | UI | Next.js, MapLibre + deck.gl live map of 300+ buses, ECharts; light and dark mode; phone layout |
@@ -89,6 +90,7 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 | `make batch` | Re-run bronze -> silver -> gold (idempotent) |
 | `make simulate-dry` | Print a few simulated GPS positions as JSON (no Kafka) |
 | `make serve` | Rebuild performance marts from live GPS, then re-export to Postgres |
+| `make eta` | Time stop-to-stop segments from GPS, train the XGBoost ETA model, publish it if it beats the baselines (needs a few simulated hours of GPS) |
 | `make api-local` | Run the API from the venv with auto-reload |
 | `make web-dev` | Run the dashboard with hot reload (Node 22) |
 | `make web-check` | Dashboard lint, type check, tests and production build |
@@ -131,10 +133,10 @@ is through SSM. Roughly USD 0.10/hour while it runs. Details:
 | Silver | `routes`, `stops` (with Kannada `stop_name_kn`), `trips`, `calendar`, `stop_times` (seconds since service-day start, handles times past 24:00), `shapes`, `shape_lines` (WKT + length) |
 | Gold | `trip_stats`, `route_summary`, `stop_service_frequency`, `congestion_5min` |
 | Streaming | `bronze.vehicle_positions` (raw Kafka), `silver.vehicle_positions` (validated, map-matched, schedule deviation, H3 cell), `silver.vehicle_positions_rejects` |
-| Gold (from GPS) | `corridor_speed_hourly` (H3 x hour x weekday), `headway_regularity` (CoV, bunching rate), `route_stop_delay` |
+| Gold (from GPS) | `corridor_speed_hourly` (H3 x hour x weekday), `headway_regularity` (CoV, bunching rate), `route_stop_delay`, `segment_travel_times` (ETA training set) |
 | Weather | `bronze.weather_raw` (each Open-Meteo response), `silver.weather_hourly` (one row per IST hour, MERGEd) |
-| Quality | 13 Great Expectations suites over silver and gold; results in `serving.pipeline_runs` ([spark/quality](spark/quality/README.md)) |
-| Postgres | live: `live_vehicles`, `live_alerts`, `pipeline_runs`; exported: `routes`, `route_variants`, `route_stops`, `shapes`, `stops` and the three performance marts |
+| Quality | 14 Great Expectations suites over silver and gold; results in `serving.pipeline_runs` ([spark/quality](spark/quality/README.md)) |
+| Postgres | live: `live_vehicles`, `live_alerts`, `pipeline_runs`; exported: `routes`, `route_variants`, `route_stops`, `shapes`, `stops` and the three performance marts; `ml_models` (the published ETA model) |
 
 ## API
 
@@ -153,12 +155,12 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
 
 | Page | What it shows |
 |---|---|
-| Live Map | 300+ simulated buses gliding along their routes, coloured by delay; alerts pulse where they happen; click a bus for its next stop (English and Kannada), delay, speed and load; route search; H3 congestion layer; what-if panel (rain, breakdown, speed-up) |
+| Live Map | 300+ simulated buses gliding along their routes, coloured by delay; alerts pulse where they happen; click a bus for its next stop (English and Kannada), delay, speed, load and ETAs for its next stops; route search; H3 congestion layer; what-if panel (rain, breakdown, speed-up) |
 | Corridors | Speed on five arterials by hour and weekday, and per H3 hexagon on a map |
 | Route Health | Headway and its variation by hour, bunching timeline, live delay distribution, delay at each stop |
 | Network | Route lengths, service classes, busiest stops and a stop-frequency map from the timetable |
 | Alerts | Every bunching, stall and congestion alert with filters; click to fly the live map there |
-| Pipeline | Component status, stream micro-batch timings, table freshness and job runs |
+| Pipeline | Component status, stream micro-batch timings, table freshness, job runs and the ETA model's scores against its baselines |
 | About | Architecture, honest framing and credits |
 
 ## Design decisions (short version; ADRs in `docs/decisions/`)
@@ -180,6 +182,9 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
 - **Deploy the laptop stack, not a rewrite.** On AWS one EC2 instance runs the same Compose
   file; only the lake moves to S3, through the instance role. Cheap to run for a demo and
   destroy, with the managed path (MSK, Glue/Athena) shown where it matters (ADR 0009).
+- **ETAs from one segment model.** XGBoost predicts each stop-to-stop travel time as a
+  multiple of the timetable; an ETA is the sum. It is tested on the most recent data against
+  the timetable and a historical average, and only published when it beats both (ADR 0010).
 - **MinIO community build.** MinIO stopped publishing Docker images in 2025, so the stack uses
   the `pgsty/minio` drop-in build of the same server.
 
@@ -206,8 +211,9 @@ route, position, bearing, speed, stop sequence, status, occupancy, timestamp) as
 5. **Measure the feed itself.** Freshness per vehicle, share of buses reporting, and update
    interval belong on the Pipeline page, because a real feed degrades silently.
 6. **Replace simulated ground truth.** The delay model and the what-if panel go away; the
-   performance marts and the XGBoost ETA stretch goal become meaningful, because the
-   delays are no longer ones the simulator invented.
+   performance marts and the ETA model become meaningful, because the delays are no longer
+   ones the simulator invented. The ETA model would then be worth giving more inputs: rain from
+   the weather table, events, and school holidays.
 
 ## Documentation
 

@@ -6,6 +6,7 @@ whole test run, writing to a temporary local "lake" instead of MinIO.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -33,6 +34,12 @@ def settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
 
 @pytest.fixture(scope="session")
 def spark(settings: Settings) -> Iterator[SparkSession]:
+    # pytest's `pythonpath` setting only reaches this process. Python UDF workers (e.g.
+    # applyInPandas) import job modules themselves, so they need spark/ on PYTHONPATH, as
+    # the Docker image sets it.
+    spark_dir = str(Path(__file__).resolve().parents[1])
+    paths = [spark_dir, *filter(None, os.environ.get("PYTHONPATH", "").split(os.pathsep))]
+    os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(paths))
     session = get_spark("tests", settings)
     yield session
     session.stop()

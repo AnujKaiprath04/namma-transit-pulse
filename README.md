@@ -1,5 +1,7 @@
 # Namma Transit Pulse
 
+[![ci](https://github.com/AnujKaiprath04/namma-transit-pulse/actions/workflows/ci.yml/badge.svg)](https://github.com/AnujKaiprath04/namma-transit-pulse/actions/workflows/ci.yml)
+
 > Real-time lakehouse pipeline and live operations dashboard for Bengaluru's BMTC bus network.
 
 Kafka, Spark Structured Streaming and Delta Lake (medallion architecture) on 5,000+ BMTC routes,
@@ -8,8 +10,8 @@ AWS with Terraform and shown on a deck.gl live map.
 
 > **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator,
 > streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls), the
-> dashboard (live map plus six pages), Airflow DAGs and Great Expectations checks.
-> Next: Terraform deploy to AWS.
+> dashboard (live map plus six pages), Airflow DAGs, Great Expectations checks and the
+> Terraform deploy to AWS. Next: screenshots, a demo GIF and the docs pass.
 
 ## Architecture
 
@@ -67,6 +69,20 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 
 MinIO console: http://localhost:9001 (credentials in `.env`).
 
+## Deploy to AWS
+
+```bash
+make tf-init && make tf-apply   # your own AWS credentials; prints the dashboard URL
+make tf-destroy                 # when the screenshots are done
+```
+
+One EC2 instance runs this same Compose stack behind Caddy, with the lake in a versioned,
+encrypted S3 bucket reached through the instance role (no access keys anywhere), a Glue
+catalog for Athena, and an optional MSK Serverless module. Port 22 stays closed; shell access
+is through SSM. Roughly USD 0.10/hour while it runs. Details:
+[infra/terraform/README.md](infra/terraform/README.md). CI checks it with `terraform fmt`,
+`validate` and offline plan tests against a mocked AWS provider (`make tf-check`).
+
 ## What is in the lakehouse so far
 
 | Layer | Tables |
@@ -121,6 +137,9 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
 - **Airflow starts containers, not Spark.** DAG tasks run the same Spark image as `make`
   through a Docker socket proxy; quality checks sit before every export, so bad data never
   reaches the API (ADR 0008, [airflow/README.md](airflow/README.md)).
+- **Deploy the laptop stack, not a rewrite.** On AWS one EC2 instance runs the same Compose
+  file; only the lake moves to S3, through the instance role. Cheap to run for a demo and
+  destroy, with the managed path (MSK, Glue/Athena) shown where it matters (ADR 0009).
 - **MinIO community build.** MinIO stopped publishing Docker images in 2025, so the stack uses
   the `pgsty/minio` drop-in build of the same server.
 

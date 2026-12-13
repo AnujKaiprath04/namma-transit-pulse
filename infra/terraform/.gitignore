@@ -1,0 +1,3 @@
+# Provider plugins and local state stay out of git (root .gitignore also covers state).
+.terraform/
+*.tfplan

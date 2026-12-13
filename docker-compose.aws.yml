@@ -1,0 +1,23 @@
+# AWS overlay, loaded on the EC2 demo box through COMPOSE_FILE in its .env (written by
+# infra/terraform/user_data.sh.tftpl). The lake lives in a real S3 bucket reached through the
+# instance role, so MinIO is moved to a profile nobody enables and its init step is no longer
+# a dependency. Everything else is the same compose file that runs on a laptop.
+services:
+  minio:
+    profiles: !override ["local-s3"]
+  minio-init:
+    profiles: !override ["local-s3"]
+
+  spark:
+    depends_on: !reset {}
+
+  stream:
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+        required: false
+      redpanda-init:
+        condition: service_completed_successfully
+        required: false

@@ -1,0 +1,99 @@
+#!/bin/bash
+# First-boot bootstrap for the Namma Transit Pulse demo box. Rendered by Terraform
+# (compute.tf); runs once as root. Follow it with:
+#   sudo tail -f /var/log/ntp-bootstrap.log
+#
+# Secrets are generated here and live only in /opt/ntp/.env (mode 600). They never pass
+# through Terraform state or this user data, and the lake is reached through the instance
+# role, so no AWS keys exist on the box either.
+set -euxo pipefail
+exec > >(tee -a /var/log/ntp-bootstrap.log) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+export HOME=/root
+APP_DIR=/opt/ntp
+
+# ------------------------------------------------------------------ swap (Spark jobs spike)
+if [ ! -f /swapfile ]; then
+  fallocate -l 4G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# ------------------------------------------------------------------ Docker Engine + Compose
+apt-get update
+apt-get install -y ca-certificates curl git make openssl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" \
+  > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# Keep container logs from filling the disk over a long demo.
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{ "log-driver": "json-file", "log-opts": { "max-size": "20m", "max-file": "3" } }
+JSON
+systemctl enable docker
+systemctl restart docker
+
+# ------------------------------------------------------------------ code + settings
+if [ ! -d "$APP_DIR/.git" ]; then
+  git clone --depth 1 --branch "${repo_ref}" "${repo_url}" "$APP_DIR"
+fi
+cd "$APP_DIR"
+
+umask 077
+cp .env.example .env
+setenv() {
+  sed -i "/^$1=/d" .env
+  printf '%s=%s\n' "$1" "$2" >> .env
+}
+fernet_key() { openssl rand -base64 32 | tr '+/' '-_'; }
+
+setenv COMPOSE_FILE "docker-compose.yml:docker-compose.aws.yml"
+setenv COMPOSE_PROFILES "${compose_profiles}"
+setenv LAKE_ROOT "${lake_root}"
+setenv S3_ENDPOINT ""
+setenv S3_REGION "${aws_region}"
+setenv MINIO_ROOT_PASSWORD "$(openssl rand -hex 24)"
+setenv POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+setenv AIRFLOW_ADMIN_PASSWORD "$(openssl rand -hex 16)"
+setenv AIRFLOW_FERNET_KEY "$(fernet_key)"
+setenv NTP_HOST_DIR "$APP_DIR"
+setenv SIM_MAX_VEHICLES "${sim_vehicles}"
+setenv SIM_SPEEDUP "${sim_speedup}"
+setenv API_WHATIF_ENABLED "${enable_whatif}"
+setenv NEXT_PUBLIC_API_URL "/api"
+setenv SITE_ADDRESS "${site_address}"
+setenv SPARK_DRIVER_MEMORY "2g"
+setenv SPARK_SHUFFLE_PARTITIONS "4"
+umask 022
+
+# ------------------------------------------------------------------ bring the stack up
+# Same targets as `make live` on a laptop, plus the Caddy edge proxy.
+make up
+make seed
+make db-migrate
+make export
+make simulate
+make stream
+make api
+make web
+make edge
+
+%{ if !enable_airflow ~}
+# Without Airflow, refresh the performance marts (corridors, headways) from the GPS history
+# every hour, so those pages fill in while the demo runs.
+cat > /etc/cron.d/ntp-serve <<'CRON'
+17 * * * * root cd /opt/ntp && flock -n /run/ntp-serve.lock make serve >> /var/log/ntp-serve.log 2>&1
+CRON
+%{ endif ~}
+
+date -Is > "$APP_DIR/data/.bootstrap-done"
+echo "Namma Transit Pulse is up."

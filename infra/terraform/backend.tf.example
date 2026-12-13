@@ -1,0 +1,13 @@
+# Remote state for a deployment that outlives one session. Rename to backend.tf, create the
+# bucket once (versioned, encrypted), then `terraform init -migrate-state`.
+#
+# use_lockfile needs Terraform 1.10+ and replaces the old DynamoDB lock table.
+terraform {
+  backend "s3" {
+    bucket       = "my-terraform-state-bucket"
+    key          = "namma-transit-pulse/terraform.tfstate"
+    region       = "ap-south-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

@@ -316,3 +316,42 @@ class BreakdownAccepted(BaseModel):
     vehicle_id: str | None
     route_short_name: str | None
     duration_s: int
+
+
+# ---------------------------------------------------------------- ETA model
+class EtaStop(BaseModel):
+    stop_sequence: int
+    stop_id: str
+    stop_name: str
+    stop_name_kn: str | None
+    distance_m: float = Field(description="Metres along the route from the bus to the stop")
+    eta_s: float = Field(description="Predicted seconds until the bus reaches the stop")
+    timetable_s: float = Field(description="Seconds the timetable allows for the same stretch")
+
+
+class VehicleEta(BaseModel):
+    vehicle_id: str
+    route_id: str | None
+    route_short_name: str | None
+    as_of: datetime = Field(description="Time of the bus's latest position (simulated clock)")
+    schedule_deviation_s: int | None
+    source: Literal["model", "timetable"] = Field(
+        description="model = XGBoost segment model; timetable = no model published yet"
+    )
+    model_version: str | None
+    stops: list[EtaStop]
+
+
+class EtaModelInfo(BaseModel):
+    version: str
+    trained_at: datetime
+    target: str
+    rows: dict[str, int]
+    test_period: dict[str, str]
+    segment: dict[str, dict[str, float]] = Field(
+        description="Test-set error per segment for the model and both baselines"
+    )
+    horizon: dict[str, dict[str, float]] = Field(
+        description="Test-set MAE of ETAs 1, 3, 5 and 10 stops ahead, per method"
+    )
+    feature_importance: dict[str, float]

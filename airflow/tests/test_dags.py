@@ -25,7 +25,7 @@ import ntp_common  # noqa: E402
 
 EXPECTED = {
     "gtfs_refresh": ["download", "bronze", "silver", "gold_network", "quality", "export"],
-    "performance": ["gold_performance", "quality", "export"],
+    "performance": ["gold_performance", "eta_features", "quality", "export", "train_eta"],
     "weather": ["ingest"],
 }
 

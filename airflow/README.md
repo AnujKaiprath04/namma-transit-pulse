@@ -5,7 +5,7 @@ Three DAGs in [`dags/`](dags), all on IST schedules, no catch-up, one run at a t
 | DAG | Schedule | Tasks |
 |---|---|---|
 | `gtfs_refresh` | Mondays 03:00 | download → bronze → silver → gold_network → quality → export |
-| `performance` | Daily 02:30 | gold_performance → quality → export |
+| `performance` | Daily 02:30 | gold_performance → eta_features → quality → export → train_eta |
 | `weather` | Hourly at :05 | ingest (Open-Meteo into `bronze.weather_raw` and `silver.weather_hourly`) |
 
 ```bash

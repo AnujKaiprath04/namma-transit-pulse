@@ -80,6 +80,16 @@ def primary_variants(trips: DataFrame) -> DataFrame:
     return counts.withColumn("rk", F.row_number().over(w)).where("rk = 1").drop("rk")
 
 
+ROUTE_STOP_COLS = [
+    "route_id",
+    "direction_id",
+    "stop_sequence",
+    "stop_id",
+    "dist_m",
+    "sched_offset_s",
+]
+
+
 def route_stops(variants: DataFrame, trips: DataFrame, stop_times: DataFrame) -> DataFrame:
     """Ordered stops of one representative trip per primary variant."""
     rep = (
@@ -90,12 +100,15 @@ def route_stops(variants: DataFrame, trips: DataFrame, stop_times: DataFrame) ->
         .groupBy("route_id", "direction_id")
         .agg(F.min("trip_id").alias("trip_id"))
     )
+    first = Window.partitionBy("route_id", "direction_id")
     return rep.join(stop_times, "trip_id").select(
         "route_id",
         "direction_id",
         "stop_sequence",
         "stop_id",
         F.col("shape_dist_m").alias("dist_m"),
+        # Timetable seconds from the first stop: the ETA model's per-segment schedule.
+        (F.col("arrival_s") - F.min("arrival_s").over(first)).cast("int").alias("sched_offset_s"),
     )
 
 
@@ -207,11 +220,8 @@ def run(spark: SparkSession, settings: Settings, dsn: str) -> dict[str, int]:
         ),
         (
             "route_stops",
-            ["route_id", "direction_id", "stop_sequence", "stop_id", "dist_m"],
-            _rows(
-                route_stops(variants, trips, read("silver", "stop_times")),
-                ["route_id", "direction_id", "stop_sequence", "stop_id", "dist_m"],
-            ),
+            ROUTE_STOP_COLS,
+            _rows(route_stops(variants, trips, read("silver", "stop_times")), ROUTE_STOP_COLS),
         ),
         ("shapes", ["shape_id", "length_m", "coords"], list(shape_rows(shapes_pd))),
     ]

@@ -6,6 +6,7 @@ import {
   rgbCss,
   formatAge,
   formatDelay,
+  formatEta,
   formatIST,
   formatMinutes,
   isOnTime,
@@ -89,5 +90,15 @@ describe("rgbCss", () => {
   it("uses the comma syntax ECharts understands", () => {
     expect(rgbCss([1, 2, 3])).toBe("rgb(1, 2, 3)");
     expect(rgbCss([1, 2, 3], 0.5)).toBe("rgba(1, 2, 3, 0.5)");
+  });
+});
+
+describe("formatEta", () => {
+  it("rounds to minutes and says now when the bus is about to arrive", () => {
+    expect(formatEta(20)).toBe("now");
+    expect(formatEta(50)).toBe("1 min");
+    expect(formatEta(12.4 * 60)).toBe("12 min");
+    expect(formatEta(65 * 60)).toBe("1 h 05 min");
+    expect(formatEta(null)).toBe("–");
   });
 });

@@ -12,7 +12,7 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
         download seed batch bronze silver gold batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
-        db-migrate performance export serve quality weather api api-stop api-local api-types \
+        db-migrate performance export serve quality weather eta api api-stop api-local api-types \
         web web-stop web-dev web-check screenshots edge edge-stop \
         tf-init tf-check tf-plan tf-apply tf-destroy tf-output tf-crawl \
         test test-fast test-dags lint fmt typecheck
@@ -132,6 +132,10 @@ quality: env ## Run the Great Expectations suites on silver and gold (results on
 
 weather: env ## Ingest hourly Bengaluru weather from Open-Meteo into the lake
 	$(SPARK_RUN) jobs.weather_ingest
+
+eta: env db-migrate ## Time stop-to-stop segments from GPS, train the XGBoost ETA model, publish it
+	$(SPARK_RUN) jobs.eta_features
+	$(SPARK_RUN) jobs.train_eta
 
 api: env ## Start the API (http://localhost:8000/docs)
 	$(COMPOSE) up -d --build --wait api

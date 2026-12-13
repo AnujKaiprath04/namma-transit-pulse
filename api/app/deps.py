@@ -9,6 +9,7 @@ from fastapi import Depends, Request
 
 from app.config import Settings
 from app.db import Database
+from app.eta import ModelStore
 from app.sim_control import ControlPublisher
 
 
@@ -17,6 +18,7 @@ class AppState:
     settings: Settings
     db: Database
     control: ControlPublisher
+    eta: ModelStore
 
 
 def get_state(request: Request) -> AppState:

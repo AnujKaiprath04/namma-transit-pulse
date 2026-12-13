@@ -401,6 +401,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vehicles/{vehicle_id}/eta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vehicle Eta
+         * @description Predicted arrival at the bus's next stops, with the timetable's time for comparison.
+         */
+        get: operations["vehicle_eta_vehicles__vehicle_id__eta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/eta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Eta Model
+         * @description The published ETA model: how it did against the timetable and historical baselines.
+         */
+        get: operations["eta_model_models_eta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -546,6 +586,74 @@ export interface components {
             corridor_id: string | null;
             /** Hexes */
             hexes: components["schemas"]["HexSpeed"][];
+        };
+        /** EtaModelInfo */
+        EtaModelInfo: {
+            /** Version */
+            version: string;
+            /**
+             * Trained At
+             * Format: date-time
+             */
+            trained_at: string;
+            /** Target */
+            target: string;
+            /** Rows */
+            rows: {
+                [key: string]: number;
+            };
+            /** Test Period */
+            test_period: {
+                [key: string]: string;
+            };
+            /**
+             * Segment
+             * @description Test-set error per segment for the model and both baselines
+             */
+            segment: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Horizon
+             * @description Test-set MAE of ETAs 1, 3, 5 and 10 stops ahead, per method
+             */
+            horizon: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Feature Importance */
+            feature_importance: {
+                [key: string]: number;
+            };
+        };
+        /** EtaStop */
+        EtaStop: {
+            /** Stop Sequence */
+            stop_sequence: number;
+            /** Stop Id */
+            stop_id: string;
+            /** Stop Name */
+            stop_name: string;
+            /** Stop Name Kn */
+            stop_name_kn: string | null;
+            /**
+             * Distance M
+             * @description Metres along the route from the bus to the stop
+             */
+            distance_m: number;
+            /**
+             * Eta S
+             * @description Predicted seconds until the bus reaches the stop
+             */
+            eta_s: number;
+            /**
+             * Timetable S
+             * @description Seconds the timetable allows for the same stretch
+             */
+            timetable_s: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -977,6 +1085,33 @@ export interface components {
              * Format: date-time
              */
             event_ts: string;
+        };
+        /** VehicleEta */
+        VehicleEta: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Route Id */
+            route_id: string | null;
+            /** Route Short Name */
+            route_short_name: string | null;
+            /**
+             * As Of
+             * Format: date-time
+             * @description Time of the bus's latest position (simulated clock)
+             */
+            as_of: string;
+            /** Schedule Deviation S */
+            schedule_deviation_s: number | null;
+            /**
+             * Source
+             * @description model = XGBoost segment model; timetable = no model published yet
+             * @enum {string}
+             */
+            source: "model" | "timetable";
+            /** Model Version */
+            model_version: string | null;
+            /** Stops */
+            stops: components["schemas"]["EtaStop"][];
         };
     };
     responses: never;
@@ -1542,6 +1677,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vehicle_eta_vehicles__vehicle_id__eta_get: {
+        parameters: {
+            query?: {
+                /** @description How many upcoming stops */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                vehicle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleEta"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    eta_model_models_eta_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaModelInfo"];
                 };
             };
         };

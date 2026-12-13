@@ -115,6 +115,28 @@ def test_stops_near(client: TestClient) -> None:
     assert too_far.status_code == 422
 
 
+def test_network_stats(client: TestClient) -> None:
+    body = client.get("/network/stats").json()
+    assert (body["routes"], body["stops"], body["trips_per_weekday"]) == (3, 4, 729)
+    assert body["median_route_km"] == 38.1
+    hist = {b["min_km"]: b["routes"] for b in body["length_histogram"]}
+    assert hist[25] == 1 and hist[35] == 2 and sum(hist.values()) == 3
+    assert body["length_histogram"][-1]["max_km"] is None
+    assert body["service_classes"][0] == {
+        "service_class": "Ordinary",
+        "routes": 2,
+        "trips_per_weekday": 444,
+    }
+    assert body["busiest_stops"][0]["stop_id"] == "KBS"
+
+
+def test_stops_frequency(client: TestClient) -> None:
+    body = client.get("/stops/frequency").json()
+    assert body["columns"] == ["lon", "lat", "weekday_departures"]
+    assert len(body["stops"]) == 4
+    assert body["stops"][-1] == [77.5714, 12.9775, 9000]
+
+
 # ---------------------------------------------------------------- live
 def test_vehicles_live_hides_stale_buses(client: TestClient) -> None:
     ids = [v["vehicle_id"] for v in client.get("/vehicles/live").json()]

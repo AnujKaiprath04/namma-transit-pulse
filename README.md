@@ -7,7 +7,8 @@ detecting bus bunching and corridor congestion in real time, orchestrated by Air
 AWS with Terraform and shown on a deck.gl live map.
 
 > **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator,
-> streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls). Next: the UI.
+> streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls), and the
+> dashboard (live map plus six pages). Next: Airflow and data-quality checks.
 
 ## Architecture
 
@@ -39,6 +40,7 @@ make simulate  # 300 simulated buses streaming GPS positions into Kafka
 make stream    # Spark Structured Streaming: Delta + Postgres live state + alerts
 make export    # copy the network (routes, shapes, stops) into Postgres for the API
 make api       # FastAPI: http://localhost:8000/docs
+make web       # the dashboard: http://localhost:3000
 ```
 
 Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:4040
@@ -52,6 +54,9 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 | `make simulate-dry` | Print a few simulated GPS positions as JSON (no Kafka) |
 | `make serve` | Rebuild performance marts from live GPS, then re-export to Postgres |
 | `make api-local` | Run the API from the venv with auto-reload |
+| `make web-dev` | Run the dashboard with hot reload (Node 22) |
+| `make web-check` | Dashboard lint, type check, tests and production build |
+| `make api-types` | Regenerate `api/openapi.json` and the dashboard's TypeScript types |
 | `make venv && make test` | Local Python 3.11 env and the test suite (needs Java 17+; API tests use the compose Postgres) |
 | `make lint` | ruff + mypy (strict) |
 | `make down` | Stop everything, keep data |
@@ -80,6 +85,20 @@ that steer the simulator through Kafka.
 On the current feed (version 20261204): 5,005 routes, 10,171 stops, 67,343 trips,
 2.13 M stop times and 4.25 M shape points.
 
+## Dashboard
+
+Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.md).
+
+| Page | What it shows |
+|---|---|
+| Live Map | 300+ simulated buses gliding along their routes, coloured by delay; alerts pulse where they happen; click a bus for its next stop (English and Kannada), delay, speed and load; route search; H3 congestion layer; what-if panel (rain, breakdown, speed-up) |
+| Corridors | Speed on five arterials by hour and weekday, and per H3 hexagon on a map |
+| Route Health | Headway and its variation by hour, bunching timeline, live delay distribution, delay at each stop |
+| Network | Route lengths, service classes, busiest stops and a stop-frequency map from the timetable |
+| Alerts | Every bunching, stall and congestion alert with filters; click to fly the live map there |
+| Pipeline | Component status, stream micro-batch timings, table freshness and job runs |
+| About | Architecture, honest framing and credits |
+
 ## Design decisions (short version; ADRs in `docs/decisions/`)
 
 - **Simulated GPS.** BMTC's live GPS feed is not public, so a simulator drives buses along real
@@ -91,6 +110,8 @@ On the current feed (version 20261204): 5,005 routes, 10,171 stops, 67,343 trips
   MERGE, large facts and gold marts use atomic overwrites. Re-running never duplicates rows.
 - **Serving copies in Postgres.** The API never reads the lake per request: Spark keeps small,
   query-shaped tables in Postgres, replaced atomically, so every endpoint is one indexed query.
+- **Dashboard reads one WebSocket.** Live buses and alerts arrive as diffs and are animated
+  from a store outside React, so the map stays smooth with 300+ buses (ADR 0007).
 - **MinIO community build.** MinIO stopped publishing Docker images in 2025, so the stack uses
   the `pgsty/minio` drop-in build of the same server.
 
@@ -102,5 +123,5 @@ simulated. Neither is presented as official BMTC data.
 ## Data attribution
 
 - BMTC GTFS: [Vonter/bmtc-gtfs](https://github.com/Vonter/bmtc-gtfs)
-- Map data: © OpenStreetMap contributors
+- Map data: © OpenStreetMap contributors; basemap © CARTO
 - Weather: [Open-Meteo](https://open-meteo.com/)

@@ -50,12 +50,35 @@ jobs:
           API_TESTS_REQUIRE_DB: "1"
         run: pytest
 
+  web:
+    name: Dashboard lint, types, tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: API types match api/openapi.json
+        run: |
+          npm run gen:api
+          git diff --exit-code src/lib/api-schema.ts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   compose:
-    name: Compose config and Spark image
+    name: Compose config and images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose config -q
       - run: docker compose --profile lite --profile airflow --profile jobs --profile sim --profile stream --profile api config -q
-      - run: docker compose build spark simulator api
+      - run: docker compose build spark simulator api web

@@ -153,6 +153,45 @@ class NearbyStop(BaseModel):
     routes_serving: int
 
 
+class LengthBucket(BaseModel):
+    min_km: float
+    max_km: float | None = Field(description="None for the open-ended last bucket")
+    routes: int
+
+
+class ClassCount(BaseModel):
+    service_class: str
+    routes: int
+    trips_per_weekday: int
+
+
+class BusyStop(BaseModel):
+    stop_id: str
+    stop_name: str
+    stop_name_kn: str | None
+    lat: float
+    lon: float
+    weekday_departures: int
+    routes_serving: int
+
+
+class NetworkStats(BaseModel):
+    routes: int
+    stops: int
+    trips_per_weekday: int
+    median_route_km: float | None
+    length_histogram: list[LengthBucket]
+    service_classes: list[ClassCount]
+    busiest_stops: list[BusyStop]
+
+
+class StopFrequency(BaseModel):
+    """Compact columnar list for a map layer: [lon, lat, weekday_departures] per stop."""
+
+    columns: list[str] = ["lon", "lat", "weekday_departures"]
+    stops: list[tuple[float, float, int]]
+
+
 # ---------------------------------------------------------------- live
 class Vehicle(BaseModel):
     vehicle_id: str

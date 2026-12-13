@@ -316,11 +316,17 @@ class StallTracker:
             del self.stopped_since[vid]
 
 
+def _as_ist(value: Any) -> pd.Timestamp:
+    ts = pd.Timestamp(value)
+    return ts.tz_localize("Asia/Kolkata") if ts.tzinfo is None else ts
+
+
 def congestion_alerts(windows: pd.DataFrame) -> list[dict[str, Any]]:
     """Apply the congestion thresholds to 5-minute H3 aggregates.
 
     Expects columns: h3_cell, window_start (datetime), window_end, avg_speed_kmph,
-    vehicles, lat, lon.
+    vehicles, lat, lon. Naive datetimes are IST wall time: Spark hands timestamps to pandas
+    in the session time zone (Asia/Kolkata) without a zone attached.
     """
     import h3
 
@@ -331,12 +337,13 @@ def congestion_alerts(windows: pd.DataFrame) -> list[dict[str, Any]]:
     ]
     for row in hit.itertuples(index=False):
         lat, lon = h3.cell_to_latlng(str(row.h3_cell))
-        end = pd.Timestamp(row.window_end).timestamp()
+        start_ts, end_ts = _as_ist(row.window_start), _as_ist(row.window_end)
+        end = end_ts.timestamp()
         alerts.append(
             _alert(
                 "congestion",
                 "critical" if row.avg_speed_kmph < 4 else "warning",
-                (row.h3_cell, pd.Timestamp(row.window_start).isoformat()),
+                (row.h3_cell, start_ts.isoformat()),
                 None,
                 [],
                 lat,
@@ -346,7 +353,7 @@ def congestion_alerts(windows: pd.DataFrame) -> list[dict[str, Any]]:
                     "h3_cell": str(row.h3_cell),
                     "avg_speed_kmph": round(float(row.avg_speed_kmph), 1),
                     "vehicles": int(row.vehicles),
-                    "window_start": pd.Timestamp(row.window_start).isoformat(),
+                    "window_start": start_ts.isoformat(),
                 },
             )
         )

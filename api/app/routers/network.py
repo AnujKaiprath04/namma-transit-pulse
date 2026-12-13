@@ -9,9 +9,13 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.deps import State, live_filter
 from app.models import (
+    BusyStop,
+    ClassCount,
     HeadwayHour,
+    LengthBucket,
     LineStringGeometry,
     NearbyStop,
+    NetworkStats,
     NetworkSummary,
     RouteDetail,
     RouteDirection,
@@ -21,6 +25,7 @@ from app.models import (
     RouteSummary,
     ShapeFeature,
     StopDelay,
+    StopFrequency,
 )
 
 router = APIRouter(tags=["network"])
@@ -228,6 +233,66 @@ async def network_summary(state: State) -> NetworkSummary:
         routes_active=live["routes_active"],
         sim_time=live["sim_time"],
         network={"routes": totals["routes"], "stops": totals["stops"]},
+    )
+
+
+LENGTH_BUCKET_KM = 5
+LENGTH_BUCKETS = 12  # 0-5, 5-10, ... 55-60, then 60+
+
+
+@router.get("/network/stats", response_model=NetworkStats)
+async def network_stats(state: State) -> NetworkStats:
+    """Static network profile for the Network page (from the exported GTFS marts)."""
+    totals = await state.db.fetch_one(
+        "SELECT (SELECT count(*) FROM serving.routes)::int AS routes, "
+        "(SELECT count(*) FROM serving.stops)::int AS stops, "
+        "(SELECT coalesce(sum(trips_per_weekday), 0) FROM serving.routes)::int AS trips, "
+        "(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY length_km) "
+        " FROM serving.routes)::float8 AS median_km"
+    )
+    hist = await state.db.fetch_all(
+        "SELECT least(floor(length_km / %(w)s)::int, %(n)s) AS b, count(*)::int AS routes "
+        "FROM serving.routes WHERE length_km IS NOT NULL GROUP BY 1 ORDER BY 1",
+        {"w": LENGTH_BUCKET_KM, "n": LENGTH_BUCKETS},
+    )
+    classes = await state.db.fetch_all(
+        "SELECT coalesce(service_class, 'Unknown') AS service_class, count(*)::int AS routes, "
+        "coalesce(sum(trips_per_weekday), 0)::int AS trips_per_weekday "
+        "FROM serving.routes GROUP BY 1 ORDER BY routes DESC"
+    )
+    busiest = await state.db.fetch_all(
+        "SELECT stop_id, stop_name, stop_name_kn, lat, lon, weekday_departures, routes_serving "
+        "FROM serving.stops ORDER BY weekday_departures DESC, stop_id LIMIT 15"
+    )
+    assert totals is not None
+    counts = {h["b"]: h["routes"] for h in hist}
+    buckets = [
+        LengthBucket(
+            min_km=b * LENGTH_BUCKET_KM,
+            max_km=None if b == LENGTH_BUCKETS else (b + 1) * LENGTH_BUCKET_KM,
+            routes=counts.get(b, 0),
+        )
+        for b in range(LENGTH_BUCKETS + 1)
+    ]
+    return NetworkStats(
+        routes=totals["routes"],
+        stops=totals["stops"],
+        trips_per_weekday=totals["trips"],
+        median_route_km=_round(totals["median_km"], 1),
+        length_histogram=buckets,
+        service_classes=[ClassCount(**c) for c in classes],
+        busiest_stops=[BusyStop(**b) for b in busiest],
+    )
+
+
+@router.get("/stops/frequency", response_model=StopFrequency)
+async def stops_frequency(state: State) -> StopFrequency:
+    """Every stop with its weekday departures, for the service-frequency map (~10k rows)."""
+    rows = await state.db.fetch_all(
+        "SELECT lon, lat, weekday_departures FROM serving.stops ORDER BY weekday_departures"
+    )
+    return StopFrequency(
+        stops=[(round(r["lon"], 5), round(r["lat"], 5), r["weekday_departures"]) for r in rows]
     )
 
 

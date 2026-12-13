@@ -12,7 +12,8 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
         download seed batch bronze silver gold batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
-        db-migrate performance export serve api api-stop api-local \
+        db-migrate performance export serve api api-stop api-local api-types \
+        web web-stop web-dev web-check \
         test test-fast lint fmt typecheck
 
 help: ## Show this help
@@ -107,7 +108,7 @@ stream: env ## Start the streaming job (Kafka -> Delta, Postgres live tables, al
 stream-stop: ## Stop the streaming job (its checkpoints let it resume where it left off)
 	$(COMPOSE) stop stream
 
-live: up seed db-migrate export simulate stream api ## Stack, data, simulator, stream, API
+live: up seed db-migrate export simulate stream api web ## Stack, data, simulator, stream, API, dashboard
 
 # ----------------------------------------------------------------- serving + API
 
@@ -135,6 +136,24 @@ api-local: ## Run the API from the venv with auto-reload against localhost servi
 	cd api && set -a && source ../.env && set +a && POSTGRES_HOST=localhost \
 		KAFKA_BOOTSTRAP_SERVERS=localhost:$${KAFKA_EXTERNAL_PORT:-29092} \
 		../.venv/bin/uvicorn --factory app.main:create_app --reload --port $${API_PORT:-8000}
+
+api-types: ## Regenerate api/openapi.json and the dashboard's TypeScript types from it
+	cd api && PYTHONPATH=. ../$(PYTHON) scripts/export_openapi.py
+	cd web && npm run gen:api
+
+# ----------------------------------------------------------------- dashboard
+
+web: env ## Start the dashboard (http://localhost:3000; needs `make api`)
+	$(COMPOSE) up -d --build --wait web
+
+web-stop: ## Stop the dashboard
+	$(COMPOSE) stop web
+
+web-dev: ## Run the dashboard with hot reload (needs Node 22 and the API on :8000)
+	cd web && npm install && npm run dev
+
+web-check: ## Dashboard lint, type check, unit tests and production build
+	cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
 
 # ----------------------------------------------------------------- quality
 

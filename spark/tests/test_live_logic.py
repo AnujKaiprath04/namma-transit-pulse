@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
@@ -195,3 +195,20 @@ def test_congestion_thresholds() -> None:
     assert len(alerts) == 1
     assert alerts[0]["alert_type"] == "congestion" and alerts[0]["details"]["vehicles"] == 4
     assert 12.9 < alerts[0]["lat"] < 13.1
+    assert alerts[0]["event_ts"].isoformat().startswith("2026-12-09T03:35")
+
+
+def test_congestion_naive_windows_are_ist() -> None:
+    """Spark's toPandas gives naive IST wall times; they must not be read as UTC."""
+    windows = pd.DataFrame(
+        {
+            "h3_cell": ["8860145b4bfffff"],
+            "window_start": pd.to_datetime(["2026-12-09 09:00"]),
+            "window_end": pd.to_datetime(["2026-12-09 09:05"]),
+            "avg_speed_kmph": [5.0],
+            "vehicles": [4],
+        }
+    )
+    a = congestion_alerts(windows)[0]
+    assert a["event_ts"].astimezone(UTC).isoformat().startswith("2026-12-09T03:35")
+    assert a["details"]["window_start"] == "2026-12-09T09:00:00+05:30"

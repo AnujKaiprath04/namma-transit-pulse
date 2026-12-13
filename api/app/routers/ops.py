@@ -72,7 +72,9 @@ async def pipeline_status(state: State) -> PipelineStatus:
     """Latest run per job, recent stream micro-batches, table freshness, quality checks."""
     latest = await state.db.fetch_all(
         "SELECT DISTINCT ON (job_name) job_name, status, started_at, finished_at, rows_written, "
-        "details FROM serving.pipeline_runs ORDER BY job_name, started_at DESC"
+        "details FROM serving.pipeline_runs "
+        "WHERE job_name NOT LIKE 'quality.%%' AND job_name NOT LIKE 'airflow.%%' "
+        "ORDER BY job_name, started_at DESC"
     )
     batches = await state.db.fetch_all(
         """
@@ -104,6 +106,14 @@ async def pipeline_status(state: State) -> PipelineStatus:
         "details FROM serving.pipeline_runs WHERE job_name LIKE 'quality.%%' "
         "ORDER BY job_name, started_at DESC"
     )
+    dag_runs = await state.db.fetch_all(
+        """
+        SELECT job_name, status, started_at, finished_at, rows_written, details FROM (
+            SELECT *, row_number() OVER (PARTITION BY job_name ORDER BY started_at DESC) AS n
+            FROM serving.pipeline_runs WHERE job_name LIKE 'airflow.%%'
+        ) r WHERE n <= 10 ORDER BY job_name, started_at DESC
+        """
+    )
     now = await state.db.fetch_one("SELECT now() AS now")
     assert now is not None
     return PipelineStatus(
@@ -119,6 +129,7 @@ async def pipeline_status(state: State) -> PipelineStatus:
             for f in freshness
         ],
         quality_checks=[JobRun(**q) for q in quality],
+        dag_runs=[JobRun(**r) for r in dag_runs],
     )
 
 

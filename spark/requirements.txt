@@ -6,3 +6,4 @@ pandas==3.1.2
 pyarrow==26.0.1
 psycopg[binary]==3.3.9
 h3==4.5.1
+great_expectations==1.25.0

@@ -12,9 +12,9 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
         download seed batch bronze silver gold batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
-        db-migrate performance export serve api api-stop api-local api-types \
+        db-migrate performance export serve quality weather api api-stop api-local api-types \
         web web-stop web-dev web-check \
-        test test-fast lint fmt typecheck
+        test test-fast test-dags lint fmt typecheck
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -35,7 +35,7 @@ up: env ## Start the core stack (Kafka KRaft, MinIO, Postgres)
 up-lite: env ## Start the core stack with Redpanda instead of Kafka (less RAM)
 	COMPOSE_PROFILES=lite $(COMPOSE) up -d --wait
 
-up-airflow: env ## Start the core stack plus Airflow (http://localhost:8081)
+up-airflow: env build ## Start the core stack plus Airflow (http://localhost:8081); DAGs run the Spark image
 	COMPOSE_PROFILES=kafka,airflow $(COMPOSE) up -d --wait
 
 up-ui: env ## Start the core stack plus Kafka UI (http://localhost:8080)
@@ -126,6 +126,12 @@ export: env db-migrate ## Copy network + gold marts from the lake into Postgres 
 
 serve: performance export ## Refresh everything the API serves from the lake
 
+quality: env ## Run the Great Expectations suites on silver and gold (results on the Pipeline page)
+	$(SPARK_RUN) jobs.quality_checks
+
+weather: env ## Ingest hourly Bengaluru weather from Open-Meteo into the lake
+	$(SPARK_RUN) jobs.weather_ingest
+
 api: env ## Start the API (http://localhost:8000/docs)
 	$(COMPOSE) up -d --build --wait api
 
@@ -162,6 +168,14 @@ test: ## Run all Python tests (needs `make venv`, Java 17+; API tests need `make
 
 test-fast: ## Run tests that do not start Spark
 	$(PYTHON) -m pytest -m "not spark"
+
+AIRFLOW_VERSION := 2.10.5
+test-dags: ## DAG integrity tests in a separate venv with the same Airflow as the image
+	test -x .venv-airflow/bin/python || (python3.11 -m venv .venv-airflow && \
+		.venv-airflow/bin/pip install -q "apache-airflow==$(AIRFLOW_VERSION)" \
+		apache-airflow-providers-docker pytest \
+		--constraint https://raw.githubusercontent.com/apache/airflow/constraints-$(AIRFLOW_VERSION)/constraints-3.11.txt)
+	AIRFLOW_HOME=$$(mktemp -d) .venv-airflow/bin/python -m pytest -q -p no:cacheprovider airflow/tests
 
 lint: ## ruff lint + format check + mypy
 	$(PYTHON) -m ruff check .

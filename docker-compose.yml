@@ -31,6 +31,14 @@ x-postgres-client-env: &postgres-client-env
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
 
 x-airflow-env: &airflow-env
+  # Settings the DAGs hand to job containers (ntp_common.spark_job); secrets among them are
+  # passed as private_environment, which the Airflow UI never renders.
+  <<: [*spark-env, *postgres-client-env]
+  NTP_SPARK_IMAGE: namma-transit-pulse/spark:local
+  NTP_DOCKER_URL: tcp://docker-proxy:2375
+  NTP_DOCKER_NETWORK: ${COMPOSE_PROJECT_NAME:-namma-transit-pulse}_default
+  # Job containers bind-mount <repo>/data from the Docker host, so they need the host path.
+  NTP_HOST_DIR: ${NTP_HOST_DIR:-${PWD}}
   AIRFLOW__CORE__EXECUTOR: LocalExecutor
   AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-transit}:${POSTGRES_PASSWORD}@postgres:5432/airflow
   AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
@@ -318,9 +326,32 @@ services:
         condition: service_healthy
 
   # ---------------------------------------------------------------- orchestration
+  # Airflow starts Spark jobs as sibling containers. Instead of mounting the Docker socket
+  # into Airflow, this proxy exposes only the container and image calls DockerOperator uses
+  # (ADR 0008). It listens on the compose network only, never on a host port.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    profiles: ["airflow"]
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      POST: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      VERSION: 1
+      INFO: 0
+      NETWORKS: 0
+      VOLUMES: 0
+      EXEC: 0
+      # Compose networks are IPv4 by default; listening on [::] fails on IPv6-less hosts.
+      DISABLE_IPV6: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
   airflow-init:
     <<: *airflow-common
-    entrypoint: ["/bin/bash", "-c", "airflow db migrate && airflow users create --role Admin --username \"$$AIRFLOW_ADMIN_USER\" --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname User --email admin@example.com || true"]
+    entrypoint: ["/bin/bash", "-c", "airflow db migrate && (airflow users create --role Admin --username \"$$AIRFLOW_ADMIN_USER\" --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname User --email admin@example.com || true) && airflow pools set spark 1 'One Spark job at a time (laptop RAM)'"]
     environment:
       <<: *airflow-env
       AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
@@ -350,6 +381,8 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
+      docker-proxy:
+        condition: service_started
 
 volumes:
   kafka-data:

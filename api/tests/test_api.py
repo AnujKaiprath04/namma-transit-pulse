@@ -50,7 +50,14 @@ def test_pipeline_status(client: TestClient) -> None:
     fresh = {f["table"]: f for f in body["freshness"]}
     assert fresh["serving.live_vehicles"]["rows"] == 4
     assert fresh["serving.live_vehicles"]["age_s"] < 600
-    assert body["quality_checks"] == []
+    [quality] = body["quality_checks"]
+    assert (quality["job_name"], quality["status"]) == ("quality.silver.stops", "failed")
+    assert quality["details"]["failed_critical"] == 1
+    # newest first per DAG, and DAG / quality rows stay out of latest_runs
+    assert [(r["job_name"], r["status"]) for r in body["dag_runs"]] == [
+        ("airflow.weather", "success"),
+        ("airflow.weather", "failed"),
+    ]
 
 
 # ---------------------------------------------------------------- routes and stops

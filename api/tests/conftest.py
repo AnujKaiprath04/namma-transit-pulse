@@ -175,6 +175,19 @@ def _load(conn: psycopg.Connection[Any]) -> None:
                         "rejected_rows": 5, "active_vehicles": 3})),
             ],
         )  # fmt: skip
+        cur.executemany(
+            "INSERT INTO serving.pipeline_runs (job_name, status, started_at, finished_at, "
+            "rows_written, details) VALUES (%s, %s, %s, %s, %s, %s)",
+            [
+                ("airflow.weather", "failed", now - timedelta(hours=2), now - timedelta(hours=2),
+                 None, Jsonb({"failed_tasks": ["ingest"]})),
+                ("airflow.weather", "success", now - timedelta(hours=1), now - timedelta(hours=1),
+                 None, Jsonb({"failed_tasks": []})),
+                ("quality.silver.stops", "failed", now - timedelta(hours=3),
+                 now - timedelta(hours=3), 10171,
+                 Jsonb({"evaluated": 9, "passed": 8, "failed_critical": 1})),
+            ],
+        )  # fmt: skip
 
 
 @pytest.fixture()

@@ -50,6 +50,26 @@ jobs:
           API_TESTS_REQUIRE_DB: "1"
         run: pytest
 
+  airflow:
+    name: Airflow DAG integrity
+    runs-on: ubuntu-latest
+    env:
+      AIRFLOW_VERSION: "2.10.5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Airflow (same version and providers as the image)
+        run: >
+          pip install "apache-airflow==${AIRFLOW_VERSION}" apache-airflow-providers-docker pytest
+          --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-3.11.txt"
+      - name: DAG tests
+        env:
+          AIRFLOW_HOME: ${{ runner.temp }}/airflow
+          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+        run: pytest -q -p no:cacheprovider airflow/tests
+
   web:
     name: Dashboard lint, types, tests and build
     runs-on: ubuntu-latest

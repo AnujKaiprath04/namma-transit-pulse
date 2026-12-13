@@ -91,23 +91,33 @@ export default function PipelineView() {
                 />
               )}
             </Card>
-            <Card title="Job runs" subtitle="Latest run of each job" bodyClassName="p-0">
+            <Card title="Batch jobs" subtitle="Latest run of each job" bodyClassName="p-0">
               {status.isLoading ? <Skeleton className="m-4 h-28" /> : <Runs runs={d?.latest_runs ?? []} />}
             </Card>
           </div>
 
-          <Card className="mt-4" title="Data quality" subtitle="Expectation suites run against bronze, silver and gold" bodyClassName="p-0">
-            {status.isLoading ? (
-              <Skeleton className="m-4 h-20" />
-            ) : d?.quality_checks.length ? (
-              <Runs runs={d.quality_checks} />
-            ) : (
-              <EmptyState title="No quality checks recorded yet" icon={<ShieldCheck size={28} strokeWidth={1.5} />}>
-                Great Expectations suites run from the Airflow DAGs and report here. The stream already
-                validates every GPS ping (coordinates, speed, timestamps) and counts rejects above.
-              </EmptyState>
-            )}
-          </Card>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <Card title="Scheduled DAGs" subtitle="Airflow runs, newest on the right" bodyClassName="p-0">
+              {status.isLoading ? <Skeleton className="m-4 h-28" /> : <DagRuns runs={d?.dag_runs ?? []} />}
+            </Card>
+            <Card
+              title="Data quality"
+              subtitle="Great Expectations suites on silver and gold, latest result each"
+              bodyClassName="p-0"
+              action={d?.quality_checks.length ? <QualityBadge runs={d.quality_checks} /> : undefined}
+            >
+              {status.isLoading ? (
+                <Skeleton className="m-4 h-28" />
+              ) : d?.quality_checks.length ? (
+                <QualitySuites runs={d.quality_checks} />
+              ) : (
+                <EmptyState title="No quality checks recorded yet" icon={<ShieldCheck size={28} strokeWidth={1.5} />}>
+                  Run <code className="font-mono">make quality</code>, or let the Airflow DAGs run them before each
+                  export. The stream already validates every GPS ping and counts rejects above.
+                </EmptyState>
+              )}
+            </Card>
+          </div>
         </>
       )}
     </div>
@@ -244,5 +254,121 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Every DAG the project ships, so a DAG that never ran still shows up. */
+const DAGS: { id: string; schedule: string; what: string }[] = [
+  { id: "gtfs_refresh", schedule: "Mondays 03:00", what: "GTFS download, bronze to gold, quality, export" },
+  { id: "performance", schedule: "Daily 02:30", what: "Gold performance marts, quality, export" },
+  { id: "weather", schedule: "Hourly :05", what: "Open-Meteo weather into the lake" },
+];
+
+function DagRuns({ runs }: { runs: JobRun[] }) {
+  const byDag = new Map<string, JobRun[]>();
+  for (const r of runs) {
+    const id = r.job_name.replace(/^airflow\./, "");
+    byDag.set(id, [...(byDag.get(id) ?? []), r]);
+  }
+  const ids = [...new Set([...DAGS.map((d) => d.id), ...byDag.keys()])];
+  return (
+    <ul className="divide-y divide-border">
+      {ids.map((id) => {
+        const meta = DAGS.find((d) => d.id === id);
+        const history = byDag.get(id) ?? [];
+        const last = history[0];
+        const failedTasks = (last?.details as { failed_tasks?: string[] } | undefined)?.failed_tasks ?? [];
+        return (
+          <li key={id} className="flex items-center gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm">{id}</span>
+                {last ? <Badge tone={statusTone(last.status)}>{last.status}</Badge> : <Badge>never run</Badge>}
+              </div>
+              <div className="mt-0.5 truncate text-xs text-muted">
+                {meta ? `${meta.schedule} IST · ${meta.what}` : "Airflow DAG"}
+                {failedTasks.length > 0 && <span className="text-red"> · failed at {failedTasks.join(", ")}</span>}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1" aria-label={`Last ${history.length} runs`}>
+              {[...history].reverse().map((r) => (
+                <span
+                  key={r.started_at}
+                  title={`${formatISTDay(r.started_at)} ${formatIST(r.started_at, false)}: ${r.status}`}
+                  className={clsx(
+                    "h-4 w-1.5 rounded-sm",
+                    statusTone(r.status) === "good" ? "bg-accent" : statusTone(r.status) === "bad" ? "bg-red" : "bg-amber",
+                  )}
+                />
+              ))}
+            </div>
+            <div className="w-24 shrink-0 text-right text-xs text-muted">
+              {last ? formatAge(ageSince(last.finished_at ?? last.started_at)) : "–"}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+type QualityDetails = {
+  evaluated?: number;
+  passed?: number;
+  failed_critical?: number;
+  failed_warning?: number;
+  checks?: {
+    expectation: string;
+    column: string | string[] | null;
+    description?: string | null;
+    severity: string;
+    success: boolean;
+    observed?: unknown;
+    unexpected_count?: number | null;
+  }[];
+};
+
+function QualityBadge({ runs }: { runs: JobRun[] }) {
+  const failed = runs.filter((r) => r.status === "failed").length;
+  return failed ? (
+    <Badge tone="bad">{failed} failing</Badge>
+  ) : (
+    <Badge tone="good">{runs.length} suites passing</Badge>
+  );
+}
+
+function QualitySuites({ runs }: { runs: JobRun[] }) {
+  return (
+    <ul className="max-h-[360px] divide-y divide-border overflow-y-auto">
+      {runs.map((r) => {
+        const d = r.details as QualityDetails;
+        const failing = (d.checks ?? []).filter((c) => !c.success);
+        return (
+          <li key={r.job_name} className="px-4 py-2.5">
+            <div className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">{r.job_name.replace(/^quality\./, "")}</span>
+              {d.failed_warning ? <Badge tone="warn">{d.failed_warning} warning</Badge> : null}
+              <Badge tone={r.status === "failed" ? "bad" : "good"}>
+                {d.passed ?? "?"}/{d.evaluated ?? "?"} passed
+              </Badge>
+              <span className="tabular w-28 shrink-0 text-right font-mono text-xs text-muted">
+                {formatNumber(r.rows_written)} rows
+              </span>
+            </div>
+            {failing.length > 0 && (
+              <ul className="mt-1.5 space-y-0.5">
+                {failing.map((c, i) => (
+                  <li key={i} className={clsx("text-xs", c.severity === "critical" ? "text-red" : "text-amber")}>
+                    {c.description ??
+                      `${c.expectation.replace(/^expect_/, "").replaceAll("_", " ")}${c.column ? ` (${[c.column].flat().join(", ")})` : ""}`}
+                    {c.unexpected_count != null && ` · ${formatNumber(c.unexpected_count)} rows`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

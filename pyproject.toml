@@ -32,11 +32,16 @@ strict = true
 ignore_missing_imports = true
 mypy_path = ["spark", "simulator", "api"]
 explicit_package_bases = true
-exclude = ["web/", "infra/", "\\.venv/"]
+exclude = ["web/", "infra/", "airflow/", "\\.venv/"]
 
 [[tool.mypy.overrides]]
 module = ["pyspark.*", "delta.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# GX re-exports its expectation classes from great_expectations.expectations.
+module = ["great_expectations.*"]
+implicit_reexport = true
 
 [tool.pytest.ini_options]
 pythonpath = ["spark", "simulator", "api"]

@@ -56,10 +56,13 @@ class TableFreshness(BaseModel):
 
 
 class PipelineStatus(BaseModel):
-    latest_runs: list[JobRun]
+    latest_runs: list[JobRun] = Field(description="Latest run of each batch job")
     stream_batches: list[StreamBatch]
     freshness: list[TableFreshness]
-    quality_checks: list[JobRun]
+    quality_checks: list[JobRun] = Field(description="Latest result of each quality suite")
+    dag_runs: list[JobRun] = Field(
+        description="Last 10 runs of each Airflow DAG (job_name airflow.<dag_id>), newest first"
+    )
 
 
 # ---------------------------------------------------------------- routes and stops

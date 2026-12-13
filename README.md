@@ -7,8 +7,9 @@ detecting bus bunching and corridor congestion in real time, orchestrated by Air
 AWS with Terraform and shown on a deck.gl live map.
 
 > **Status:** work in progress. Done: local stack, GTFS batch pipeline, GPS simulator,
-> streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls), and the
-> dashboard (live map plus six pages). Next: Airflow and data-quality checks.
+> streaming job with live alerts, FastAPI (REST + WebSocket + what-if controls), the
+> dashboard (live map plus six pages), Airflow DAGs and Great Expectations checks.
+> Next: Terraform deploy to AWS.
 
 ## Architecture
 
@@ -48,7 +49,9 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 | Command | What it does |
 |---|---|
 | `make up-lite` | Same stack with Redpanda instead of Kafka (less RAM) |
-| `make up-airflow` | Adds Airflow on http://localhost:8081 |
+| `make up-airflow` | Adds Airflow on http://localhost:8081 (weekly GTFS refresh, nightly marts, hourly weather) |
+| `make quality` | Run the Great Expectations suites on silver and gold |
+| `make weather` | Ingest hourly Bengaluru weather from Open-Meteo |
 | `make up-ui` | Adds Kafka UI on http://localhost:8080 |
 | `make batch` | Re-run bronze -> silver -> gold (idempotent) |
 | `make simulate-dry` | Print a few simulated GPS positions as JSON (no Kafka) |
@@ -57,6 +60,7 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 | `make web-dev` | Run the dashboard with hot reload (Node 22) |
 | `make web-check` | Dashboard lint, type check, tests and production build |
 | `make api-types` | Regenerate `api/openapi.json` and the dashboard's TypeScript types |
+| `make test-dags` | Airflow DAG integrity tests (own venv with the image's Airflow) |
 | `make venv && make test` | Local Python 3.11 env and the test suite (needs Java 17+; API tests use the compose Postgres) |
 | `make lint` | ruff + mypy (strict) |
 | `make down` | Stop everything, keep data |
@@ -72,6 +76,8 @@ MinIO console: http://localhost:9001 (credentials in `.env`).
 | Gold | `trip_stats`, `route_summary`, `stop_service_frequency`, `congestion_5min` |
 | Streaming | `bronze.vehicle_positions` (raw Kafka), `silver.vehicle_positions` (validated, map-matched, schedule deviation, H3 cell), `silver.vehicle_positions_rejects` |
 | Gold (from GPS) | `corridor_speed_hourly` (H3 x hour x weekday), `headway_regularity` (CoV, bunching rate), `route_stop_delay` |
+| Weather | `bronze.weather_raw` (each Open-Meteo response), `silver.weather_hourly` (one row per IST hour, MERGEd) |
+| Quality | 13 Great Expectations suites over silver and gold; results in `serving.pipeline_runs` ([spark/quality](spark/quality/README.md)) |
 | Postgres | live: `live_vehicles`, `live_alerts`, `pipeline_runs`; exported: `routes`, `route_variants`, `route_stops`, `shapes`, `stops` and the three performance marts |
 
 ## API
@@ -112,6 +118,9 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
   query-shaped tables in Postgres, replaced atomically, so every endpoint is one indexed query.
 - **Dashboard reads one WebSocket.** Live buses and alerts arrive as diffs and are animated
   from a store outside React, so the map stays smooth with 300+ buses (ADR 0007).
+- **Airflow starts containers, not Spark.** DAG tasks run the same Spark image as `make`
+  through a Docker socket proxy; quality checks sit before every export, so bad data never
+  reaches the API (ADR 0008, [airflow/README.md](airflow/README.md)).
 - **MinIO community build.** MinIO stopped publishing Docker images in 2025, so the stack uses
   the `pgsty/minio` drop-in build of the same server.
 

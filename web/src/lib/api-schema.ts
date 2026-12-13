@@ -727,14 +727,25 @@ export interface components {
         };
         /** PipelineStatus */
         PipelineStatus: {
-            /** Latest Runs */
+            /**
+             * Latest Runs
+             * @description Latest run of each batch job
+             */
             latest_runs: components["schemas"]["JobRun"][];
             /** Stream Batches */
             stream_batches: components["schemas"]["StreamBatch"][];
             /** Freshness */
             freshness: components["schemas"]["TableFreshness"][];
-            /** Quality Checks */
+            /**
+             * Quality Checks
+             * @description Latest result of each quality suite
+             */
             quality_checks: components["schemas"]["JobRun"][];
+            /**
+             * Dag Runs
+             * @description Last 10 runs of each Airflow DAG (job_name airflow.<dag_id>), newest first
+             */
+            dag_runs: components["schemas"]["JobRun"][];
         };
         /** RainRequest */
         RainRequest: {

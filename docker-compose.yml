@@ -8,13 +8,24 @@
 #   jobs    - one-shot Spark job container (used by `make seed` / `make batch`)
 #   sim     - GPS simulator producing to bmtc.vehicle_positions (`make simulate`)
 #   stream  - Spark Structured Streaming job: Kafka -> Delta + Postgres + alerts (`make stream`)
+#   api     - FastAPI + Next.js dashboard (`make api`, `make web`)
+#   edge    - Caddy on :80/:443 serving the dashboard and /api from one origin (`make edge`)
+#
+# On AWS the Terraform user data also loads docker-compose.aws.yml, which drops MinIO because
+# the lake lives in a real S3 bucket.
 #
 # Every client connects to `kafka:9092`. Redpanda registers the same network alias, so
 # nothing downstream changes when you swap brokers.
 
+# Fixed project name: volumes, the network and NTP_DOCKER_NETWORK stay the same whatever the
+# checkout directory is called (the EC2 deploy clones into /opt/ntp).
+name: namma-transit-pulse
+
 x-spark-env: &spark-env
   LAKE_ROOT: ${LAKE_ROOT:-s3a://lakehouse}
-  S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+  # Unset = MinIO. Set but empty = real AWS S3 through the EC2 instance role (Terraform deploy).
+  S3_ENDPOINT: ${S3_ENDPOINT-http://minio:9000}
+  S3_REGION: ${S3_REGION:-}
   S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
   S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
   KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
@@ -325,6 +336,25 @@ services:
       api:
         condition: service_healthy
 
+  # One public origin: the dashboard at / and the API (REST + WebSocket) at /api. With
+  # SITE_ADDRESS set to a domain, Caddy gets and renews a Let's Encrypt certificate itself.
+  proxy:
+    image: caddy:2.9.1-alpine
+    profiles: ["edge"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${EDGE_HTTP_PORT:-80}:80"
+      - "${EDGE_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+        required: false
+
   # ---------------------------------------------------------------- orchestration
   # Airflow starts Spark jobs as sibling containers. Instead of mounting the Docker socket
   # into Airflow, this proxy exposes only the container and image calls DockerOperator uses
@@ -390,3 +420,4 @@ volumes:
   minio-data:
   postgres-data:
   airflow-logs:
+  caddy-data:

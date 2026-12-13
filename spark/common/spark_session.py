@@ -69,6 +69,11 @@ def get_spark(app_name: str, settings: Settings | None = None, kafka: bool = Fal
                 "spark.hadoop.fs.s3a.aws.credentials.provider",
                 "com.amazonaws.auth.DefaultAWSCredentialsProviderChain",
             )
+            if settings.s3_region:
+                # Regional endpoint: without it S3A 3.3.4 talks to us-east-1 and gets 301s.
+                builder = builder.config(
+                    "spark.hadoop.fs.s3a.endpoint", f"s3.{settings.s3_region}.amazonaws.com"
+                ).config("spark.hadoop.fs.s3a.endpoint.region", settings.s3_region)
 
     ivy_dir = os.getenv("SPARK_IVY_DIR")
     if ivy_dir:

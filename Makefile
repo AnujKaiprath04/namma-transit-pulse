@@ -13,7 +13,8 @@ SPARK_RUN  = $(COMPOSE) run --rm spark python -m
         download seed batch bronze silver gold batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
         db-migrate performance export serve quality weather api api-stop api-local api-types \
-        web web-stop web-dev web-check \
+        web web-stop web-dev web-check edge edge-stop \
+        tf-init tf-check tf-plan tf-apply tf-destroy tf-output tf-crawl \
         test test-fast test-dags lint fmt typecheck
 
 help: ## Show this help
@@ -160,6 +161,43 @@ web-dev: ## Run the dashboard with hot reload (needs Node 22 and the API on :800
 
 web-check: ## Dashboard lint, type check, unit tests and production build
 	cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+
+edge: env ## Start Caddy on :80 serving the dashboard at / and the API at /api (used on AWS)
+	$(COMPOSE) up -d proxy
+
+edge-stop: ## Stop the edge proxy
+	$(COMPOSE) stop proxy
+
+# ----------------------------------------------------------------- AWS (infra/terraform)
+# Uses your own AWS credentials (AWS_PROFILE or the default chain). Nothing here runs in CI
+# except tf-check, which needs no account.
+
+TF ?= terraform -chdir=infra/terraform
+
+tf-init: ## terraform init for the AWS deploy
+	$(TF) init
+
+tf-check: ## Terraform fmt check, validate and offline plan tests (no AWS account needed)
+	$(TF) fmt -check -recursive
+	$(TF) init -backend=false -input=false
+	$(TF) validate
+	$(TF) test
+
+tf-plan: ## Show what `make tf-apply` would create
+	$(TF) plan
+
+tf-apply: ## Deploy to AWS (about 15 min until the dashboard is up; see the url output)
+	$(TF) apply
+
+tf-destroy: ## Delete everything the deploy created, including the lake bucket
+	$(TF) destroy
+
+tf-output: ## Print the deploy's URL, instance id, SSM command and bucket
+	$(TF) output
+
+tf-crawl: ## Register the lake's Delta tables in the Glue catalog (for Athena)
+	aws glue start-crawler --region "$$($(TF) output -raw aws_region 2>/dev/null || echo ap-south-1)" \
+		--name "$$($(TF) output -raw glue_crawler)"
 
 # ----------------------------------------------------------------- quality
 

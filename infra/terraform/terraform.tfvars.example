@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars (git-ignored) and adjust. Every value here has a working default.
+
+aws_region = "ap-south-1"
+
+# Open port 22 to your own IP only. Leave both unset to use SSM Session Manager instead.
+# ssh_cidr     = "203.0.113.7/32"
+# ssh_key_name = "my-key"
+
+# t3.large (8 GB) runs everything comfortably; see ADR 0009 before shrinking it.
+instance_type = "t3.large"
+
+# Serve HTTPS: point this domain's A record at the public_ip output after apply.
+# site_domain = "transit.example.com"
+
+sim_vehicles  = 300
+sim_speedup   = 5
+enable_whatif = false # true lets anyone with the URL steer the simulator
+
+enable_airflow      = false
+enable_glue_crawler = true
+enable_msk          = false # about USD 0.75/hour while it exists
+
+# Cost alert by email (recommended on a personal account).
+# budget_email = "you@example.com"
+budget_usd = 10
+
+repo_ref = "main"

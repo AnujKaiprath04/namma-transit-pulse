@@ -23,6 +23,8 @@ class Settings:
     gtfs_zip_path: str
     driver_memory: str
     shuffle_partitions: int
+    # AWS region of the lake bucket; S3A signs requests for us-east-1 unless told otherwise.
+    s3_region: str | None = None
 
     def table_path(self, layer: str, name: str) -> str:
         """Return the storage path of a Delta table, e.g. ``s3a://lakehouse/silver/stops``."""
@@ -47,4 +49,5 @@ def load_settings() -> Settings:
         gtfs_zip_path=os.getenv("GTFS_ZIP_PATH", "data/gtfs/bmtc.zip"),
         driver_memory=os.getenv("SPARK_DRIVER_MEMORY", "3g"),
         shuffle_partitions=int(os.getenv("SPARK_SHUFFLE_PARTITIONS", "16")),
+        s3_region=os.getenv("S3_REGION") or None,
     )

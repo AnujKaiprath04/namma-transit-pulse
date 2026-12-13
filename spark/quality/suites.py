@@ -289,6 +289,32 @@ GOLD: list[TableSuite] = [
     ),
 ]
 
+GOLD.append(
+    # The ETA model's training set (jobs.eta_features): bad rows here become a bad model.
+    TableSuite(
+        "gold",
+        "segment_travel_times",
+        [
+            *_not_null("route_id", "trip_id", "vehicle_id", "from_stop_id", "to_stop_id"),
+            gxe.ExpectCompoundColumnsToBeUnique(
+                column_list=["vehicle_id", "trip_id", "service_date", "from_seq"]
+            ),
+            gxe.ExpectColumnValuesToBeBetween(column="travel_s", min_value=0, max_value=3600),
+            gxe.ExpectColumnValuesToBeBetween(column="seg_length_m", min_value=20),
+            gxe.ExpectColumnValuesToBeBetween(column="hour", min_value=0, max_value=23),
+            gxe.ExpectColumnValuesToBeBetween(column="weekday", min_value=1, max_value=7),
+            gxe.ExpectColumnValuesToBeBetween(column="seq_frac", min_value=0, max_value=1),
+            gxe.ExpectColumnValuesToBeBetween(column="mid_lat", min_value=LAT_MIN, max_value=LAT_MAX),
+            gxe.ExpectColumnValuesToBeBetween(column="mid_lon", min_value=LON_MIN, max_value=LON_MAX),
+            # Most segments should be close to the timetable; a flood of 5x outliers means the
+            # crossing-time interpolation broke, not that traffic got five times worse.
+            gxe.ExpectColumnValuesToBeBetween(
+                column="travel_s", max_value=900, mostly=0.99, severity=WARNING
+            ),
+        ],
+    )
+)
+
 SUITES: dict[str, list[TableSuite]] = {"silver": SILVER, "gold": GOLD}
 
 

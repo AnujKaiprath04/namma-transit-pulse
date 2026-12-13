@@ -924,6 +924,85 @@
           }
         }
       }
+    },
+    "/vehicles/{vehicle_id}/eta": {
+      "get": {
+        "tags": [
+          "eta"
+        ],
+        "summary": "Vehicle Eta",
+        "description": "Predicted arrival at the bus's next stops, with the timetable's time for comparison.",
+        "operationId": "vehicle_eta_vehicles__vehicle_id__eta_get",
+        "parameters": [
+          {
+            "name": "vehicle_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Vehicle Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "description": "How many upcoming stops",
+              "default": 6,
+              "title": "Limit"
+            },
+            "description": "How many upcoming stops"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleEta"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/eta": {
+      "get": {
+        "tags": [
+          "eta"
+        ],
+        "summary": "Eta Model",
+        "description": "The published ETA model: how it did against the timetable and historical baselines.",
+        "operationId": "eta_model_models_eta_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaModelInfo"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1377,6 +1456,131 @@
           "hexes"
         ],
         "title": "CorridorSpeed"
+      },
+      "EtaModelInfo": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "trained_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trained At"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "rows": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Rows"
+          },
+          "test_period": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Test Period"
+          },
+          "segment": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Segment",
+            "description": "Test-set error per segment for the model and both baselines"
+          },
+          "horizon": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Horizon",
+            "description": "Test-set MAE of ETAs 1, 3, 5 and 10 stops ahead, per method"
+          },
+          "feature_importance": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Feature Importance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "trained_at",
+          "target",
+          "rows",
+          "test_period",
+          "segment",
+          "horizon",
+          "feature_importance"
+        ],
+        "title": "EtaModelInfo"
+      },
+      "EtaStop": {
+        "properties": {
+          "stop_sequence": {
+            "type": "integer",
+            "title": "Stop Sequence"
+          },
+          "stop_id": {
+            "type": "string",
+            "title": "Stop Id"
+          },
+          "stop_name": {
+            "type": "string",
+            "title": "Stop Name"
+          },
+          "stop_name_kn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Name Kn"
+          },
+          "distance_m": {
+            "type": "number",
+            "title": "Distance M",
+            "description": "Metres along the route from the bus to the stop"
+          },
+          "eta_s": {
+            "type": "number",
+            "title": "Eta S",
+            "description": "Predicted seconds until the bus reaches the stop"
+          },
+          "timetable_s": {
+            "type": "number",
+            "title": "Timetable S",
+            "description": "Seconds the timetable allows for the same stretch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_sequence",
+          "stop_id",
+          "stop_name",
+          "stop_name_kn",
+          "distance_m",
+          "eta_s",
+          "timetable_s"
+        ],
+        "title": "EtaStop"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2837,6 +3041,92 @@
           "event_ts"
         ],
         "title": "Vehicle"
+      },
+      "VehicleEta": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "route_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Id"
+          },
+          "route_short_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Short Name"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of",
+            "description": "Time of the bus's latest position (simulated clock)"
+          },
+          "schedule_deviation_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Deviation S"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "model",
+              "timetable"
+            ],
+            "title": "Source",
+            "description": "model = XGBoost segment model; timetable = no model published yet"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/EtaStop"
+            },
+            "type": "array",
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "route_id",
+          "route_short_name",
+          "as_of",
+          "schedule_deviation_s",
+          "source",
+          "model_version",
+          "stops"
+        ],
+        "title": "VehicleEta"
       }
     }
   }

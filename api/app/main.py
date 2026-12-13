@@ -22,7 +22,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from app.config import Settings, load_settings
 from app.db import Database
 from app.deps import AppState
-from app.routers import corridors, live, network, ops
+from app.eta import ModelStore
+from app.routers import corridors, eta, live, network, ops
 from app.sim_control import ControlPublisher, KafkaControl
 from app.ws import LiveBroadcaster
 
@@ -43,7 +44,7 @@ def create_app(
             kc = KafkaControl(settings.kafka_bootstrap, settings.sim_control_topic)
             kc.start()
             ctl = kc
-        state = AppState(settings=settings, db=db, control=ctl)
+        state = AppState(settings=settings, db=db, control=ctl, eta=ModelStore(db))
         app.state.ctx = state
         app.state.live = LiveBroadcaster(state)
         app.state.live.start()
@@ -70,7 +71,7 @@ def create_app(
         allow_methods=["GET", "PUT", "POST"],
         allow_headers=["*"],
     )
-    for r in (ops.router, network.router, live.router, corridors.router):
+    for r in (ops.router, network.router, live.router, corridors.router, eta.router):
         app.include_router(r)
 
     @app.websocket("/ws/live")

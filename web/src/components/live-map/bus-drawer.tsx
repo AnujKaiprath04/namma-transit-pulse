@@ -2,12 +2,12 @@
 
 /** Side drawer (bottom sheet on phones) for the selected bus. */
 
-import { Gauge, MapPin, OctagonPause, Route as RouteIcon, Users, X } from "lucide-react";
+import { Clock, Gauge, MapPin, OctagonPause, Route as RouteIcon, Users, X } from "lucide-react";
 import { useEffect } from "react";
 
 import { Badge, Button, Skeleton } from "@/components/ui";
-import { useRoute, useWhatIf, type Vehicle } from "@/lib/api";
-import { delayColor, formatDelay, formatIST, formatOccupancy, rgbCss } from "@/lib/format";
+import { useRoute, useVehicleEta, useWhatIf, type Vehicle } from "@/lib/api";
+import { delayColor, formatDelay, formatEta, formatIST, formatOccupancy, rgbCss } from "@/lib/format";
 
 export function BusDrawer({
   vehicle,
@@ -93,6 +93,8 @@ export function BusDrawer({
           )}
         </div>
 
+        <Arrivals vehicleId={vehicle.vehicle_id} />
+
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div className="rounded-lg border border-border p-2.5">
             <dt className="flex items-center gap-1 text-[11px] text-muted">
@@ -142,5 +144,54 @@ export function BusDrawer({
         )}
       </div>
     </aside>
+  );
+}
+
+/** Next stops with the model's ETA, and what the timetable allows for the same stretch. */
+function Arrivals({ vehicleId }: { vehicleId: string }) {
+  const { data, isLoading, isError } = useVehicleEta(vehicleId, 5);
+  if (isError) return null;
+  return (
+    <section aria-label="Arrivals">
+      <div className="mb-1.5 flex items-center justify-between text-xs text-muted">
+        <span className="flex items-center gap-1.5">
+          <Clock size={13} /> Arriving
+        </span>
+        {data && (
+          <span title={data.model_version ? `model ${data.model_version}` : "no model published yet"}>
+            {data.source === "model" ? "XGBoost ETA" : "timetable ETA"}
+          </span>
+        )}
+      </div>
+      {isLoading || !data ? (
+        <Skeleton className="h-24 w-full" />
+      ) : data.stops.length === 0 ? (
+        <div className="text-sm text-subtle">End of the line</div>
+      ) : (
+        <ol className="divide-y divide-border rounded-lg border border-border">
+          {data.stops.map((s) => {
+            const late = s.eta_s - s.timetable_s;
+            return (
+              <li key={s.stop_sequence} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                <div className="min-w-0">
+                  <div className="truncate text-[13px]">{s.stop_name}</div>
+                  <div className="text-[11px] text-subtle">
+                    {formatIST(new Date(new Date(data.as_of).getTime() + s.eta_s * 1000), false)}
+                    {Math.abs(late) >= 60 && (
+                      <span className={late > 0 ? "text-amber" : "text-accent"}>
+                        {" "}
+                        · {late > 0 ? "+" : "−"}
+                        {Math.round(Math.abs(late) / 60)} min vs timetable
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span className="tabular shrink-0 font-mono text-sm font-medium">{formatEta(s.eta_s)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }

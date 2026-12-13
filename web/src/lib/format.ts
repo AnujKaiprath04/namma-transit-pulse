@@ -68,6 +68,15 @@ export function formatDelay(delayS: number | null | undefined): string {
   return delayS > 0 ? `${min} min late` : `${min} min early`;
 }
 
+/** Time until arrival: "now", "1 min", "12 min", "1 h 05 min". */
+export function formatEta(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined) return "–";
+  if (seconds < 45) return "now";
+  const min = Math.max(1, Math.round(seconds / 60));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
 /** Signed compact minutes for tables and KPI tiles: "+7.5 min". */
 export function formatMinutes(seconds: number | null | undefined, digits = 1): string {
   if (seconds === null || seconds === undefined) return "–";

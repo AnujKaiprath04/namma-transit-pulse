@@ -29,6 +29,9 @@ export type PipelineStatus = S["PipelineStatus"];
 export type Health = S["Health"];
 export type Conditions = S["Conditions"];
 export type BreakdownRequest = S["BreakdownRequest"];
+export type VehicleEta = S["VehicleEta"];
+export type EtaStop = S["EtaStop"];
+export type EtaModelInfo = S["EtaModelInfo"];
 
 export class ApiError extends Error {
   constructor(
@@ -113,6 +116,32 @@ export function useRouteHeadways(routeId: string | null | undefined) {
         signal,
       ),
     enabled: !!routeId,
+    staleTime: 5 * MIN,
+  });
+}
+
+/** Predicted arrivals at the bus's next stops (XGBoost model, or timetable before one exists). */
+export function useVehicleEta(vehicleId: string | null | undefined, limit = 5) {
+  return useQuery({
+    queryKey: ["vehicle-eta", vehicleId, limit],
+    queryFn: ({ signal }) =>
+      apiGet<VehicleEta>(`/vehicles/${encodeURIComponent(vehicleId ?? "")}/eta`, { limit }, signal),
+    enabled: !!vehicleId,
+    refetchInterval: 10_000,
+    retry: false,
+  });
+}
+
+/** The published ETA model's test-set report; null before a model exists. */
+export function useEtaModel() {
+  return useQuery({
+    queryKey: ["eta-model"],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${apiBase()}/models/eta`, { signal });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`GET /models/eta: ${res.status}`);
+      return (await res.json()) as EtaModelInfo;
+    },
     staleTime: 5 * MIN,
   });
 }

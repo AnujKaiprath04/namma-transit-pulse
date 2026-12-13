@@ -3,13 +3,13 @@
 /** Pipeline: is the data platform healthy? Component status, stream micro-batches, freshness, job runs. */
 
 import clsx from "clsx";
-import { ArrowRight, CheckCircle2, CircleAlert, CircleDashed, ShieldCheck } from "lucide-react";
+import { ArrowRight, BrainCircuit, CheckCircle2, CircleAlert, CircleDashed, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 
 import { baseOption, Chart, type ChartOption } from "@/components/chart";
 import { useLiveStore, useLiveVersion, useTheme } from "@/components/providers";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, Stat } from "@/components/ui";
-import { useHealth, usePipelineStatus, type Health, type PipelineStatus } from "@/lib/api";
+import { useEtaModel, useHealth, usePipelineStatus, type EtaModelInfo, type Health, type PipelineStatus } from "@/lib/api";
 import { COLORS, formatAge, formatIST, formatISTDay, formatNumber, rgbCss } from "@/lib/format";
 
 type JobRun = PipelineStatus["latest_runs"][number];
@@ -118,8 +118,81 @@ export default function PipelineView() {
               )}
             </Card>
           </div>
+          <EtaModelCard />
         </>
       )}
+    </div>
+  );
+}
+
+const ETA_METHODS = [
+  { key: "xgboost", label: "XGBoost model" },
+  { key: "historical", label: "Historical average" },
+  { key: "timetable", label: "Timetable" },
+] as const;
+
+/** The published ETA model against its two baselines, on data it never trained on. */
+function EtaModelCard() {
+  const { data: model, isLoading } = useEtaModel();
+  return (
+    <Card
+      className="mt-4"
+      title="ETA model"
+      subtitle="Mean absolute error on the held-out last 20% of segments (lower is better)"
+      bodyClassName="p-0"
+      action={model ? <Badge>{model.version}</Badge> : undefined}
+    >
+      {isLoading ? (
+        <Skeleton className="m-4 h-28" />
+      ) : model ? (
+        <EtaModelTable model={model} />
+      ) : (
+        <EmptyState title="No ETA model published yet" icon={<BrainCircuit size={28} strokeWidth={1.5} />}>
+          Run <code className="font-mono">make eta</code> once the stream has collected a few hours of GPS. Until then
+          the bus drawer shows timetable ETAs.
+        </EmptyState>
+      )}
+    </Card>
+  );
+}
+
+function EtaModelTable({ model }: { model: EtaModelInfo }) {
+  const horizons = [1, 5, 10];
+  const best = Math.min(...ETA_METHODS.map((m) => model.horizon[m.key]?.["mae_5_stops_s"] ?? Infinity));
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-[11px] text-muted">
+            <th className="px-4 py-2 font-normal">Method</th>
+            {horizons.map((h) => (
+              <th key={h} className="px-4 py-2 text-right font-normal">
+                {h} {h === 1 ? "stop" : "stops"} ahead
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {ETA_METHODS.map((m) => (
+            <tr key={m.key} className={clsx(model.horizon[m.key]?.["mae_5_stops_s"] === best && "text-accent")}>
+              <td className="px-4 py-2">{m.label}</td>
+              {horizons.map((h) => {
+                const v = model.horizon[m.key]?.[`mae_${h}_stops_s`];
+                return (
+                  <td key={h} className="tabular px-4 py-2 text-right font-mono">
+                    {v === undefined ? "–" : `${Math.round(v)} s`}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="px-4 py-2 text-[11px] text-subtle">
+        Trained {formatISTDay(model.trained_at)} on {formatNumber(model.rows["train"] ?? 0)} segments; tested on{" "}
+        {formatNumber(model.rows["test"] ?? 0)} later ones. GPS is simulated, so this measures how well the model
+        learns the simulator&apos;s traffic, not BMTC&apos;s.
+      </p>
     </div>
   );
 }

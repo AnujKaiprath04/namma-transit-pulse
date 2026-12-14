@@ -12,11 +12,19 @@ AWS with Terraform and shown on a deck.gl live map.
 > timetable is an unofficial GTFS feed. The pipeline is built so that a real GTFS-Realtime feed
 > can replace the simulator without downstream changes ([below](#what-id-do-with-real-gtfs-rt)).
 
-| Route Health | Alerts |
+![Live map demo: 300 simulated buses moving on Bengaluru's roads, then route 500-D highlighted](docs/media/demo.gif)
+
+| Live Map | Live Map, light mode |
 |---|---|
+| [![Live Map: 300+ simulated buses coloured by delay, with alert pulses](docs/media/live-map.png)](docs/media/live-map.png) | [![Live Map in light mode](docs/media/live-map-light.png)](docs/media/live-map-light.png) |
+| **Corridors** | **Network** |
+| [![Corridors: speed on the Outer Ring Road by hour and weekday, and per H3 hexagon](docs/media/corridors.png)](docs/media/corridors.png) | [![Network: stop frequency map and busiest stops from the timetable](docs/media/network.png)](docs/media/network.png) |
+| **Route Health** | **Alerts** |
 | [![Route Health: headways, bunching timeline and live delay for one route](docs/media/route-health.png)](docs/media/route-health.png) | [![Alerts: bunching, stall and congestion alerts over time and as a feed](docs/media/alerts.png)](docs/media/alerts.png) |
-| **Pipeline** | **About** |
-| [![Pipeline: component health, stream micro-batch timings and table freshness](docs/media/pipeline.png)](docs/media/pipeline.png) | [![About: architecture and credits inside the app](docs/media/about.png)](docs/media/about.png) |
+| **Pipeline** (with the ETA model's scores) | **About** |
+| [![Pipeline: component health, stream micro-batch timings, table freshness and the ETA model against its baselines](docs/media/pipeline.png)](docs/media/pipeline.png) | [![About: architecture and credits inside the app](docs/media/about.png)](docs/media/about.png) |
+
+<p align="center"><a href="docs/media/phone-live-map.png"><img src="docs/media/phone-live-map.png" alt="Live Map on a phone, with a congestion alert toast" width="260"></a></p>
 
 All screenshots come from `make screenshots`, which also records the live-map demo GIF
 (`web/scripts/capture.mjs`).

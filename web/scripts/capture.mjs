@@ -81,9 +81,10 @@ async function recordDemo(browser) {
   renameSync(src, path.join(OUT, "demo.webm"));
   rmSync(videoDir, { recursive: true, force: true });
 
-  // Skip the loading seconds; 12 fps and 960 px wide keep the GIF a few MB.
-  const filters = "fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5";
-  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "12", "-i", path.join(OUT, "demo.webm"), "-t", "24", "-vf", filters, path.join(OUT, "demo.gif")]);
+  // Skip the loading seconds; 10 fps, 800 px wide and 96 colours keep the GIF under ~8 MB
+  // (GitHub renders larger ones slowly in a README).
+  const filters = "fps=10,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle";
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "12", "-i", path.join(OUT, "demo.webm"), "-t", "18", "-vf", filters, path.join(OUT, "demo.gif")]);
   rmSync(path.join(OUT, "demo.webm"));
   console.log("saved demo.gif");
 }

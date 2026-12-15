@@ -30,6 +30,7 @@ EXPECTED = {
         "silver",
         "gold_network",
         "ward_coverage",
+        "metro",
         "quality",
         "export",
     ],

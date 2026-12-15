@@ -16,3 +16,4 @@ what it costs. Newest last.
 | [0009](0009-aws-deployment.md) | One EC2 instance running the same Compose stack, lake on S3, no secrets in Terraform |
 | [0010](0010-eta-model.md) | XGBoost ETA model on stop-to-stop segments, timed from GPS, gated on beating a historical baseline |
 | [0011](0011-ward-coverage.md) | Ward coverage from DataMeet's 2010 BBMP wards and Census 2011 population, computed in numpy without a GIS stack |
+| [0012](0012-metro-first-last-mile.md) | Namma Metro as a second GTFS feed; bus access measured per station from its nearest entrance, ranked by peak buses an hour |

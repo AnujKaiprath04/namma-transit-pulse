@@ -28,6 +28,10 @@ AWS with Terraform and shown on a deck.gl live map.
 
 [![Ward coverage: BBMP wards coloured by stops per resident, and the least served wards listed](docs/media/ward-coverage.png)](docs/media/ward-coverage.png)
 
+| **Network: metro first and last mile** | **Live Map with the metro layer** |
+|---|---|
+| [![Metro stations coloured by buses an hour within 400 m at the morning peak, with the weakest bus links listed](docs/media/metro-access.png)](docs/media/metro-access.png) | [![Live Map with Namma Metro lines and stations drawn under the moving buses](docs/media/live-map-metro.png)](docs/media/live-map-metro.png) |
+
 <p align="center"><a href="docs/media/phone-live-map.png"><img src="docs/media/phone-live-map.png" alt="Live Map on a phone, with a congestion alert toast" width="260"></a></p>
 
 All screenshots come from `make screenshots`, which also records the live-map demo GIF
@@ -41,7 +45,8 @@ All screenshots come from `make screenshots`, which also records the live-map de
 | Lakehouse | Delta Lake bronze / silver / gold on MinIO or S3; idempotent jobs (`replaceWhere`, `MERGE`, atomic overwrite, `txnAppId`) |
 | Batch | GTFS with times past 24:00, Kannada stop names, 2.1 M stop times; corridor speeds, headway regularity and per-stop delay from GPS history |
 | Geospatial | Stops per resident for all 198 BBMP wards: vectorised point-in-polygon and a 400 m walk-access grid in numpy, no GIS install ([ADR 0011](docs/decisions/0011-ward-coverage.md)) |
-| Quality | 15 Great Expectations suites over silver and gold, run before every export; results on the Pipeline page |
+| Multimodal | A second GTFS feed (Namma Metro) joined to the bus network: bus access from every metro station's nearest entrance, Metro Feeder routes, peak buses an hour ([ADR 0012](docs/decisions/0012-metro-first-last-mile.md)) |
+| Quality | 17 Great Expectations suites over silver and gold, run before every export; results on the Pipeline page |
 | Machine learning | XGBoost model of stop-to-stop travel times, trained nightly on segments timed from GPS, tested against timetable and historical baselines on a time-based split, published only when it wins, and served as live per-stop ETAs |
 | Orchestration | Airflow DAGs running the Spark image through a locked-down Docker socket proxy |
 | Serving | FastAPI over Postgres serving tables: REST, a diffing WebSocket, what-if controls that steer the simulator through Kafka |
@@ -100,8 +105,9 @@ Or all of it at once: `make live`. Spark UI (streaming tab): http://localhost:40
 | `make quality` | Run the Great Expectations suites on silver and gold |
 | `make weather` | Ingest hourly Bengaluru weather from Open-Meteo |
 | `make up-ui` | Adds Kafka UI on http://localhost:8080 |
-| `make batch` | Re-run bronze -> silver -> gold and ward coverage (idempotent) |
+| `make batch` | Re-run bronze -> silver -> gold, ward coverage and metro (idempotent) |
 | `make wards` | Rebuild ward coverage only: BBMP ward boundaries and Census population against served stops |
+| `make metro` | Rebuild the Namma Metro tables only: stations, lines and bus access per station |
 | `make simulate-dry` | Print a few simulated GPS positions as JSON (no Kafka) |
 | `make serve` | Rebuild performance marts from live GPS, then re-export to Postgres |
 | `make eta` | Time stop-to-stop segments from GPS, train the XGBoost ETA model, publish it if it beats the baselines (needs a few simulated hours of GPS) |
@@ -146,12 +152,13 @@ is through SSM. Roughly USD 0.10/hour while it runs. Details:
 | Bronze | `gtfs_<file>` for every GTFS file, all strings, plus `_feed_version`, `_ingested_at` |
 | Silver | `routes`, `stops` (with Kannada `stop_name_kn`), `trips`, `calendar`, `stop_times` (seconds since service-day start, handles times past 24:00), `shapes`, `shape_lines` (WKT + length) |
 | Gold | `trip_stats`, `route_summary`, `stop_service_frequency`, `congestion_5min`, `ward_coverage` (stops, departures and walk access per resident, per BBMP ward) |
+| Metro | `bronze.metro_<file>` (every metro GTFS file, by feed version), `silver.metro_stations` (EN + KN names, lines, entrances, trains), `silver.metro_lines`, `gold.metro_station_access` (bus access per station) |
 | Wards | `bronze.wards_raw` (the boundary file as fetched), `silver.wards` (one row per ward, Census 2011 population, GeoJSON geometry) |
 | Streaming | `bronze.vehicle_positions` (raw Kafka), `silver.vehicle_positions` (validated, map-matched, schedule deviation, H3 cell), `silver.vehicle_positions_rejects` |
 | Gold (from GPS) | `corridor_speed_hourly` (H3 x hour x weekday), `headway_regularity` (CoV, bunching rate), `route_stop_delay`, `segment_travel_times` (ETA training set) |
 | Weather | `bronze.weather_raw` (each Open-Meteo response), `silver.weather_hourly` (one row per IST hour, MERGEd) |
-| Quality | 15 Great Expectations suites over silver and gold; results in `serving.pipeline_runs` ([spark/quality](spark/quality/README.md)) |
-| Postgres | live: `live_vehicles`, `live_alerts`, `pipeline_runs`; exported: `routes`, `route_variants`, `route_stops`, `shapes`, `stops`, `ward_coverage` (simplified geometry) and the three performance marts; `ml_models` (the published ETA model) |
+| Quality | 17 Great Expectations suites over silver and gold; results in `serving.pipeline_runs` ([spark/quality](spark/quality/README.md)) |
+| Postgres | live: `live_vehicles`, `live_alerts`, `pipeline_runs`; exported: `routes`, `route_variants`, `route_stops`, `shapes`, `stops`, `ward_coverage` (simplified geometry), `metro_lines`, `metro_stations` and the three performance marts; `ml_models` (the published ETA model) |
 
 ## API
 
@@ -170,10 +177,10 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
 
 | Page | What it shows |
 |---|---|
-| Live Map | 300+ simulated buses gliding along their routes, coloured by delay; alerts pulse where they happen; click a bus for its next stop (English and Kannada), delay, speed, load and ETAs for its next stops; route search; H3 congestion layer; what-if panel (rain, breakdown, speed-up) |
+| Live Map | 300+ simulated buses gliding along their routes, coloured by delay; alerts pulse where they happen; click a bus for its next stop (English and Kannada), delay, speed, load and ETAs for its next stops; route search; H3 congestion layer; Namma Metro layer; what-if panel (rain, breakdown, speed-up) |
 | Corridors | Speed on five arterials by hour and weekday, and per H3 hexagon on a map |
 | Route Health | Headway and its variation by hour, bunching timeline, live delay distribution, delay at each stop |
-| Network | Route lengths, service classes, busiest stops, a stop-frequency map, and a ward map of stops per resident with the least-served wards |
+| Network | Route lengths, service classes, busiest stops, a stop-frequency map, a ward map of stops per resident with the least-served wards, and bus access at every metro station with the weakest links |
 | Alerts | Every bunching, stall and congestion alert with filters; click to fly the live map there |
 | Pipeline | Component status, stream micro-batch timings, table freshness, job runs and the ETA model's scores against its baselines |
 | About | Architecture, honest framing and credits |
@@ -251,4 +258,5 @@ simulated. Neither is presented as official BMTC data.
 - BMTC GTFS: [Vonter/bmtc-gtfs](https://github.com/Vonter/bmtc-gtfs)
 - Map data: © OpenStreetMap contributors; basemap © CARTO
 - Weather: [Open-Meteo](https://open-meteo.com/)
+- Namma Metro GTFS: [Vonter/bmrcl-gtfs](https://github.com/Vonter/bmrcl-gtfs), ODbL (unofficial, from BMRCL's published timetables)
 - BBMP ward boundaries and Census 2011 ward population: [DataMeet Municipal_Spatial_Data](https://github.com/datameet/Municipal_Spatial_Data), CC BY-SA 2.5 India

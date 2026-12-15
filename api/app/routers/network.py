@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import statistics
 from typing import Annotated, Any
 
 import psycopg
@@ -15,6 +16,7 @@ from app.models import (
     HeadwayHour,
     LengthBucket,
     LineStringGeometry,
+    MetroNetwork,
     NearbyStop,
     NetworkStats,
     NetworkSummary,
@@ -333,6 +335,39 @@ async def ward_coverage(state: State) -> dict[str, Any]:
         if population
         else None,
         "source": WARD_SOURCE,
+    }
+
+
+METRO_SOURCE = (
+    "Unofficial Namma Metro GTFS by Vonter/bmrcl-gtfs (ODbL), from BMRCL's published "
+    "timetables and OpenStreetMap"
+)
+
+
+@router.get("/network/metro", response_model=MetroNetwork)
+async def metro_network(state: State) -> dict[str, Any]:
+    """Namma Metro lines and stations, with how well buses serve each station."""
+    try:
+        lines = await state.db.fetch_all(
+            "SELECT * FROM serving.metro_lines ORDER BY length_km DESC"
+        )
+        stations = await state.db.fetch_all(
+            "SELECT * FROM serving.metro_stations ORDER BY access_rank"
+        )
+    except psycopg.errors.UndefinedTable:  # database created before 06_metro.sql
+        lines, stations = [], []
+    if not stations:
+        raise HTTPException(404, "no metro data yet: run `make metro` then `make export`")
+    nearest = [s["nearest_bus_stop_m"] for s in stations if s["nearest_bus_stop_m"] is not None]
+    return {
+        "lines": lines,
+        "stations": stations,
+        "median_nearest_bus_stop_m": _round(statistics.median(nearest), 1) if nearest else None,
+        "median_peak_buses_per_hour": _round(
+            statistics.median(s["peak_bus_departures_per_hour"] for s in stations), 1
+        ),
+        "stations_with_feeder": sum(1 for s in stations if s["feeder_routes_400m"] > 0),
+        "source": METRO_SOURCE,
     }
 
 

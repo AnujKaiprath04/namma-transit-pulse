@@ -332,7 +332,7 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
 
 /** Every DAG the project ships, so a DAG that never ran still shows up. */
 const DAGS: { id: string; schedule: string; what: string }[] = [
-  { id: "gtfs_refresh", schedule: "Mondays 03:00", what: "GTFS download, bronze to gold, quality, export" },
+  { id: "gtfs_refresh", schedule: "Mondays 03:00", what: "GTFS download, bronze to gold, wards, metro, quality, export" },
   { id: "performance", schedule: "Daily 02:30", what: "Performance marts, ETA segments, quality, export, ETA model" },
   { id: "weather", schedule: "Hourly :05", what: "Open-Meteo weather into the lake" },
 ];

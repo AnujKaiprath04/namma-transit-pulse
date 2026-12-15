@@ -9,8 +9,9 @@ import { IconLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 
 import { BUS_ATLAS, BUS_MAPPING } from "@/components/map/bus-icon";
 import { ALERT_META } from "@/components/live/alert-meta";
-import type { Alert, RouteDetail } from "@/lib/api";
+import type { Alert, MetroNetwork, MetroLine, MetroStation, RouteDetail } from "@/lib/api";
 import { delayColor, speedColor, type RGB } from "@/lib/format";
+import { hexToRgb, lineStyles, stationColor } from "@/lib/metro";
 
 export interface DrawnBus {
   id: string;
@@ -36,6 +37,7 @@ export interface LayerInput {
   hexes: HexSpeed[] | null;
   alerts: Alert[];
   focusAlertId: string | null;
+  metro: MetroNetwork | null;
   nowMs: number;
   dark: boolean;
 }
@@ -64,6 +66,8 @@ export function buildLayers(input: LayerInput): Layer[] {
       }),
     );
   }
+
+  if (input.metro) layers.push(...metroLayers(input.metro, dark, routeId !== null));
 
   if (route) {
     const paths = route.directions
@@ -190,4 +194,50 @@ export function buildLayers(input: LayerInput): Layer[] {
     }),
   );
   return layers;
+}
+
+/** Metro lines under everything else, stations as rings in their line's colour. Muted while
+ * a bus route is selected so the route stays the thing you look at. */
+function metroLayers(metro: MetroNetwork, dark: boolean, muted: boolean): Layer[] {
+  const styles = lineStyles(metro.lines);
+  const alpha = muted ? 90 : 230;
+  return [
+    new PathLayer<MetroLine>({
+      id: "metro-casing",
+      data: metro.lines,
+      getPath: (l) => l.coords as [number, number][],
+      getColor: dark ? [11, 15, 20, alpha] : [255, 255, 255, alpha],
+      getWidth: 7,
+      widthUnits: "pixels",
+      capRounded: true,
+      jointRounded: true,
+      updateTriggers: { getColor: [dark, muted] },
+    }),
+    new PathLayer<MetroLine>({
+      id: "metro-lines",
+      data: metro.lines,
+      getPath: (l) => l.coords as [number, number][],
+      getColor: (l) => [...hexToRgb(l.color), alpha] as [number, number, number, number],
+      getWidth: 4,
+      widthUnits: "pixels",
+      capRounded: true,
+      jointRounded: true,
+      pickable: true,
+      updateTriggers: { getColor: [muted] },
+    }),
+    new ScatterplotLayer<MetroStation>({
+      id: "metro-stations",
+      data: metro.stations,
+      getPosition: (s) => [s.lon, s.lat],
+      getRadius: (s) => (s.is_interchange ? 6 : 4.5),
+      radiusUnits: "pixels",
+      getFillColor: dark ? [11, 15, 20, alpha] : [255, 255, 255, alpha],
+      getLineColor: (s) => [...stationColor(s, styles, dark), alpha] as [number, number, number, number],
+      lineWidthUnits: "pixels",
+      getLineWidth: (s) => (s.is_interchange ? 3 : 2.5),
+      stroked: true,
+      pickable: true,
+      updateTriggers: { getFillColor: [dark, muted], getLineColor: [dark, muted] },
+    }),
+  ];
 }

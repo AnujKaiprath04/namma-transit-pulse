@@ -270,6 +270,42 @@ GOLD: list[TableSuite] = [
         ],
     ),
     TableSuite(
+        "silver",
+        "metro_stations",
+        [
+            gxe.ExpectColumnValuesToBeUnique(column="station_id"),
+            *_not_null("station_id", "station_name", "lat", "lon", "entrances"),
+            gxe.ExpectColumnValuesToBeBetween(column="lat", min_value=LAT_MIN, max_value=LAT_MAX),
+            gxe.ExpectColumnValuesToBeBetween(column="lon", min_value=LON_MIN, max_value=LON_MAX),
+            # Every station is on at least one line; four lines run today.
+            gxe.ExpectColumnValuesToBeBetween(column="n_lines", min_value=1, max_value=4),
+            gxe.ExpectColumnValuesToBeBetween(column="weekday_trains", min_value=0, max_value=2000),
+            # 88 stations in December 2026; far fewer means a broken download or parse.
+            gxe.ExpectTableRowCountToBeBetween(min_value=60, max_value=250),
+        ],
+        derived={"n_lines": "size(lines)"},
+    ),
+    TableSuite(
+        "gold",
+        "metro_station_access",
+        [
+            gxe.ExpectColumnValuesToBeUnique(column="station_id"),
+            gxe.ExpectColumnValuesToBeUnique(column="access_rank"),
+            *_not_null("station_id", "access_rank", "bus_stops_400m", "bus_routes_400m"),
+            # Measured from the nearest entrance; over 5 km means a station far from any bus.
+            gxe.ExpectColumnValuesToBeBetween(
+                column="nearest_bus_stop_m", min_value=0, max_value=5000
+            ),
+            gxe.ExpectColumnValuesToBeBetween(column="bus_stops_400m", min_value=0),
+            gxe.ExpectColumnValuesToBeBetween(
+                column="peak_bus_departures_per_hour", min_value=0, max_value=5000
+            ),
+            gxe.ExpectColumnPairValuesAToBeGreaterThanB(
+                column_A="bus_routes_400m", column_B="feeder_routes_400m", or_equal=True
+            ),
+        ],
+    ),
+    TableSuite(
         "gold",
         "corridor_speed_hourly",
         [

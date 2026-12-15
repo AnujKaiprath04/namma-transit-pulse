@@ -97,6 +97,14 @@ try {
     await page.getByText("Coverage by ward", { exact: true }).evaluate((el) => el.scrollIntoView({ block: "start" }));
     await page.waitForTimeout(4000);
   });
+  await shoot(browser, DESKTOP, "metro-access", "/network", 12000, async (page) => {
+    await page.getByText("Metro first and last mile", { exact: true }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(4000);
+  });
+  await shoot(browser, DESKTOP, "live-map-metro", "/", 12000, async (page) => {
+    await page.click('button[aria-pressed]:has-text("Metro")');
+    await page.waitForTimeout(5000);
+  });
   await shoot(browser, DESKTOP, "live-map-route", "/", 12000, (page) => searchRoute(page, "500d"));
   await shoot(browser, DESKTOP, "live-map-light", "/", 12000, async (page) => {
     await page.click('button[aria-label="Switch to light mode"]');

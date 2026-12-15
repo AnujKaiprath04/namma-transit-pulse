@@ -24,11 +24,13 @@ NETWORK_TABLES = (
     "gold.route_summary",
     "gold.stop_service_frequency",
     "gold.ward_coverage",
+    "silver.metro_stations",
+    "gold.metro_station_access",
 )
 
 with DAG(
     dag_id="gtfs_refresh",
-    description="Download BMTC GTFS, rebuild bronze/silver/gold + wards, check, export",
+    description="Download BMTC GTFS, rebuild bronze/silver/gold, wards, metro, check, export",
     schedule="0 3 * * 1",  # Mondays 03:00 IST, before the morning peak
     doc_md=__doc__,
     **DAG_KWARGS,
@@ -40,6 +42,8 @@ with DAG(
     # Ward boundaries and Census population rarely change, but ward coverage counts served
     # stops, so it is rebuilt with every new feed.
     wards = spark_job("ward_coverage", "jobs.ward_coverage", timeout_min=20)
+    # The metro feed is small and changes when BMRCL publishes new timings or a line opens.
+    metro = spark_job("metro", "jobs.metro_gtfs", timeout_min=20)
     quality = spark_job(
         "quality",
         "jobs.quality_checks",
@@ -47,4 +51,4 @@ with DAG(
     )
     export = spark_job("export", "jobs.export_serving")
 
-    download >> bronze >> silver >> gold >> wards >> quality >> export
+    download >> bronze >> silver >> gold >> wards >> metro >> quality >> export

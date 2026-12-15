@@ -21,6 +21,7 @@ locals {
     sim_speedup      = var.sim_speedup
     enable_whatif    = var.enable_whatif
     enable_airflow   = var.enable_airflow
+    lifetime_hours   = var.lifetime_hours
   })
 }
 
@@ -31,6 +32,9 @@ resource "aws_instance" "app" {
   vpc_security_group_ids = [aws_security_group.app.id]
   iam_instance_profile   = aws_iam_instance_profile.instance.name
   key_name               = var.ssh_key_name
+
+  # With lifetime_hours set, the instance's own shutdown timer terminates it (user data).
+  instance_initiated_shutdown_behavior = var.lifetime_hours > 0 ? "terminate" : "stop"
 
   user_data                   = local.user_data
   user_data_replace_on_change = true

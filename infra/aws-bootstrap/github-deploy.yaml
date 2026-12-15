@@ -1,0 +1,237 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Namma Transit Pulse: lets this repository's "Deploy to AWS" GitHub workflow run Terraform in
+  this account through GitHub OIDC (no access keys), keeps the Terraform state in S3 and,
+  optionally, emails a budget alert. Create it once per account, in the region you deploy to.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: GitHub }
+        Parameters: [GitHubRepository, GitHubEnvironment, CreateOidcProvider]
+      - Label: { default: Project }
+        Parameters: [ProjectName]
+      - Label: { default: Cost alert }
+        Parameters: [BudgetEmail, BudgetUsd]
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: AnujKaiprath04/namma-transit-pulse
+    AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    Description: owner/name of the repository whose workflow may deploy.
+
+  GitHubEnvironment:
+    Type: String
+    Default: aws
+    AllowedPattern: "^[A-Za-z0-9_.-]+$"
+    Description: >-
+      Only jobs that run in this GitHub environment may assume the role. The deploy workflow
+      uses "aws"; add yourself as a required reviewer there for an approval click per run.
+
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      An account holds one GitHub OIDC provider. Choose false if another stack already made
+      token.actions.githubusercontent.com.
+
+  ProjectName:
+    Type: String
+    Default: namma-transit-pulse
+    AllowedPattern: "^[a-z][a-z0-9-]{2,28}$"
+    Description: Must match the Terraform variable "project"; IAM rights are scoped to it.
+
+  BudgetEmail:
+    Type: String
+    Default: ""
+    Description: >-
+      Optional. Gets an email when the month's spend passes 80% of the budget or is forecast
+      to pass 100%. Stays in AWS; it never appears in the public workflow logs.
+
+  BudgetUsd:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Monthly budget in USD for the alert.
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateOidcProvider, "true"]
+  HasBudget: !Not [!Equals [!Ref BudgetEmail, ""]]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      # No ThumbprintList: IAM verifies GitHub's certificate through its own trusted CAs.
+
+  StateBucket:
+    Type: AWS::S3::Bucket
+    # Keep the state if the stack is deleted while a deployment still exists.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${ProjectName}-tfstate-${AWS::AccountId}-${AWS::Region}"
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-state-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 90 }
+
+  StateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StateBucket.Arn
+              - !Sub "${StateBucket.Arn}/*"
+            Condition:
+              Bool: { "aws:SecureTransport": "false" }
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      # Named so that it does NOT match "${ProjectName}-*": the role cannot edit itself.
+      RoleName: !Sub "github-deploy-${ProjectName}"
+      Description: Assumed by the repository's Deploy to AWS workflow through GitHub OIDC.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${GitHubRepository}:environment:${GitHubEnvironment}"
+      # Everything except IAM, Organizations and account settings. The stack touches EC2,
+      # VPC, S3, Glue, SSM, Budgets and (optionally) MSK, so a narrower list would break as
+      # the Terraform grows; use a dedicated account for the demo.
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/PowerUserAccess"
+      Policies:
+        - PolicyName: project-iam
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ProjectRoles
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:UpdateRole
+                  - iam:UpdateRoleDescription
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PutRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ProjectName}-*"
+              - Sid: AttachOnlyTheManagedPoliciesTheStackUses
+                Effect: Allow
+                Action:
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ProjectName}-*"
+                Condition:
+                  ArnEquals:
+                    "iam:PolicyARN":
+                      - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+                      - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSGlueServiceRole"
+              - Sid: PassProjectRolesToEc2AndGlue
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${ProjectName}-*"
+                Condition:
+                  StringEquals:
+                    "iam:PassedToService":
+                      - ec2.amazonaws.com
+                      - glue.amazonaws.com
+              - Sid: ProjectInstanceProfiles
+                Effect: Allow
+                Action:
+                  - iam:CreateInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:TagInstanceProfile
+                  - iam:UntagInstanceProfile
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/${ProjectName}-*"
+              - Sid: ServiceLinkedRoles
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/*"
+
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudget
+    Properties:
+      Budget:
+        BudgetName: !Sub "${ProjectName}-account-monthly"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref BudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetEmail
+
+Outputs:
+  DeployRoleArn:
+    Description: Repository variable AWS_DEPLOY_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn
+  StateBucketName:
+    Description: Repository variable TF_STATE_BUCKET.
+    Value: !Ref StateBucket
+  Region:
+    Description: Repository variable AWS_REGION.
+    Value: !Ref AWS::Region

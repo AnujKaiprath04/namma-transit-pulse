@@ -24,4 +24,7 @@ enable_msk          = false # about USD 0.75/hour while it exists
 # budget_email = "you@example.com"
 budget_usd = 10
 
+# Terminate the instance this many hours after boot (0 = keep it until destroy).
+lifetime_hours = 0
+
 repo_ref = "main"

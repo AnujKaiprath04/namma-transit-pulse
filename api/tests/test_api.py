@@ -137,6 +137,21 @@ def test_network_stats(client: TestClient) -> None:
     assert body["busiest_stops"][0]["stop_id"] == "KBS"
 
 
+def test_ward_coverage(client: TestClient) -> None:
+    body = client.get("/network/wards").json()
+    assert body["type"] == "FeatureCollection"
+    assert [f["properties"]["ward_no"] for f in body["features"]] == [7, 151]
+    first = body["features"][0]
+    assert first["geometry"]["type"] == "MultiPolygon"
+    assert first["properties"]["coverage_rank"] == 1
+    assert body["population"] == 70000
+    assert body["stops_in_wards"] == 23
+    assert body["median_stops_per_10k"] == 3.0
+    # Byatarayanapura (30k residents) has under half its area within 400 m of a stop.
+    assert body["population_low_walk_access_pct"] == round(100 * 30000 / 70000, 1)
+    assert "Census 2011" in body["source"]
+
+
 def test_stops_frequency(client: TestClient) -> None:
     body = client.get("/stops/frequency").json()
     assert body["columns"] == ["lon", "lat", "weekday_departures"]

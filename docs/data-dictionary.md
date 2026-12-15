@@ -22,6 +22,14 @@ Every table in the lake and the serving database, by layer. Lake tables live und
 | trip_stats | trip | `n_stops`, `start_s`, `end_s`, `duration_s`, `distance_m`, `scheduled_speed_kmph` |
 | route_summary | route | `stops_count`, `length_km` (primary shape, averaged over directions), `trips_per_weekday` (Wednesday service), `avg_trips_per_day`, `first_departure`, `last_departure`, `avg_scheduled_speed_kmph` (timetables implying > 80 km/h excluded), `avg_trip_duration_min` |
 | stop_service_frequency | stop x day_type x hour | `departures`, `routes_serving`, names (EN + KN), coordinates. Day types: weekday (Wednesday), saturday, sunday. Hours past 24:00 wrap to 0-23 |
+| ward_coverage | BBMP ward (198, 2010 map) | `population` (Census 2011), `area_sq_km`, `population_per_sq_km`, `stops` (stops with weekday service inside the ward), `weekday_departures`, `routes_serving`, `stops_per_10k`, `departures_per_1k`, `stops_per_sq_km`, `walk_access_pct` (share of the ward within 400 m straight line of a served stop), `coverage_rank` (1 = fewest stops per resident), centroid. See [ADR 0011](decisions/0011-ward-coverage.md) |
+
+## Wards (`make wards`, Airflow `gtfs_refresh` weekly)
+
+| Table | Grain | Columns |
+|---|---|---|
+| bronze.wards_raw | ward, per fetch | `ward_no`, `properties` (raw JSON), `geometry` (raw GeoJSON), `source_url`, `ingested_at` |
+| silver.wards | ward | `ward_no` (key), `ward_name`, `assembly_constituency`, `population`, `area_sq_km`, `centroid_lat`, `centroid_lon`, `geometry` (GeoJSON MultiPolygon) |
 
 ## Streaming
 
@@ -51,7 +59,7 @@ Every table in the lake and the serving database, by layer. Lake tables live und
 ## Quality (`make quality`)
 
 Not a table of its own: each suite run writes one row to `serving.pipeline_runs` with job name
-`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 14 suites and
+`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 15 suites and
 their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
 
 ## Serving (Postgres)
@@ -67,4 +75,5 @@ their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
 | serving.shapes | `coords` JSONB `[[lon, lat], ...]` simplified to 5 m, `length_m` |
 | serving.stops | Stops with `stop_name_kn`, `weekday_departures`, `routes_serving` |
 | serving.corridor_speed_hourly, headway_regularity, route_stop_delay | Copies of the gold performance marts |
+| serving.ward_coverage | Copy of gold.ward_coverage plus `geometry` JSONB simplified to 20 m (about 190 KB for all wards) |
 | serving.ml_models | `model_name`, `version` (key), `trained_at`, `features` and `metrics` JSONB, `model` (XGBoost JSON bytes); written by `jobs.train_eta` only when the model beats the historical baseline; the API loads the newest version |

@@ -15,3 +15,4 @@ what it costs. Newest last.
 | [0008](0008-orchestration-and-quality.md) | Airflow runs the Spark image through a Docker socket proxy; Great Expectations before every export |
 | [0009](0009-aws-deployment.md) | One EC2 instance running the same Compose stack, lake on S3, no secrets in Terraform |
 | [0010](0010-eta-model.md) | XGBoost ETA model on stop-to-stop segments, timed from GPS, gated on beating a historical baseline |
+| [0011](0011-ward-coverage.md) | Ward coverage from DataMeet's 2010 BBMP wards and Census 2011 population, computed in numpy without a GIS stack |

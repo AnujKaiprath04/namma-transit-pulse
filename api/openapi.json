@@ -574,6 +574,28 @@
         }
       }
     },
+    "/network/wards": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Ward Coverage",
+        "description": "Every BBMP ward with bus stop coverage per resident, as GeoJSON (~190 KB).",
+        "operationId": "ward_coverage_network_wards_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WardCoverage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/vehicles/live": {
       "get": {
         "tags": [
@@ -1910,6 +1932,37 @@
         ],
         "title": "LineStringGeometry"
       },
+      "MultiPolygonGeometry": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "MultiPolygon",
+            "title": "Type",
+            "default": "MultiPolygon"
+          },
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Coordinates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "coordinates"
+        ],
+        "title": "MultiPolygonGeometry"
+      },
       "NearbyStop": {
         "properties": {
           "stop_id": {
@@ -3127,6 +3180,190 @@
           "stops"
         ],
         "title": "VehicleEta"
+      },
+      "WardCoverage": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "FeatureCollection",
+            "title": "Type",
+            "default": "FeatureCollection"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/WardFeature"
+            },
+            "type": "array",
+            "title": "Features"
+          },
+          "population": {
+            "type": "integer",
+            "title": "Population"
+          },
+          "stops_in_wards": {
+            "type": "integer",
+            "title": "Stops In Wards"
+          },
+          "median_stops_per_10k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Stops Per 10K"
+          },
+          "population_low_walk_access_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Population Low Walk Access Pct",
+            "description": "Share of residents in wards with under half their area near a stop"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "features",
+          "population",
+          "stops_in_wards",
+          "median_stops_per_10k",
+          "population_low_walk_access_pct",
+          "source"
+        ],
+        "title": "WardCoverage",
+        "description": "GeoJSON FeatureCollection of BBMP wards with bus stop coverage."
+      },
+      "WardFeature": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "Feature",
+            "title": "Type",
+            "default": "Feature"
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/MultiPolygonGeometry"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/WardProperties"
+          }
+        },
+        "type": "object",
+        "required": [
+          "geometry",
+          "properties"
+        ],
+        "title": "WardFeature"
+      },
+      "WardProperties": {
+        "properties": {
+          "ward_no": {
+            "type": "integer",
+            "title": "Ward No"
+          },
+          "ward_name": {
+            "type": "string",
+            "title": "Ward Name"
+          },
+          "assembly_constituency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Constituency"
+          },
+          "population": {
+            "type": "integer",
+            "title": "Population",
+            "description": "Census 2011"
+          },
+          "area_sq_km": {
+            "type": "number",
+            "title": "Area Sq Km"
+          },
+          "population_per_sq_km": {
+            "type": "number",
+            "title": "Population Per Sq Km"
+          },
+          "stops": {
+            "type": "integer",
+            "title": "Stops",
+            "description": "Stops with at least one weekday departure"
+          },
+          "weekday_departures": {
+            "type": "integer",
+            "title": "Weekday Departures"
+          },
+          "routes_serving": {
+            "type": "integer",
+            "title": "Routes Serving"
+          },
+          "stops_per_10k": {
+            "type": "number",
+            "title": "Stops Per 10K"
+          },
+          "departures_per_1k": {
+            "type": "number",
+            "title": "Departures Per 1K"
+          },
+          "stops_per_sq_km": {
+            "type": "number",
+            "title": "Stops Per Sq Km"
+          },
+          "walk_access_pct": {
+            "type": "number",
+            "title": "Walk Access Pct",
+            "description": "Share of the ward within 400 m of a stop"
+          },
+          "coverage_rank": {
+            "type": "integer",
+            "title": "Coverage Rank",
+            "description": "1 = fewest stops per resident"
+          },
+          "centroid_lat": {
+            "type": "number",
+            "title": "Centroid Lat"
+          },
+          "centroid_lon": {
+            "type": "number",
+            "title": "Centroid Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ward_no",
+          "ward_name",
+          "assembly_constituency",
+          "population",
+          "area_sq_km",
+          "population_per_sq_km",
+          "stops",
+          "weekday_departures",
+          "routes_serving",
+          "stops_per_10k",
+          "departures_per_1k",
+          "stops_per_sq_km",
+          "walk_access_pct",
+          "coverage_rank",
+          "centroid_lat",
+          "centroid_lon"
+        ],
+        "title": "WardProperties"
       }
     }
   }

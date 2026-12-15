@@ -29,6 +29,7 @@ once `make performance` has built them) from the lake; the streaming job fills t
 | GET | `/corridors/speed?hour&weekday&corridor&geometry` | H3 hexes with average speed |
 | GET | `/corridors/{id}/heatmap` | Hour x weekday speed matrix for one corridor |
 | GET | `/network/summary` | KPI strip: active buses, avg delay, on-time %, alerts in the last hour |
+| GET | `/network/wards` | GeoJSON FeatureCollection of BBMP wards with stops, departures and walk access per resident, plus city-wide medians (404 before `make wards` and `make export`) |
 | GET | `/pipeline/status` | Latest run per job, stream batch history, table freshness, quality checks |
 | GET | `/whatif` | Simulator controls in force |
 | PUT | `/whatif/rain`, `/whatif/speedup`, `/whatif/paused` | Change a control |

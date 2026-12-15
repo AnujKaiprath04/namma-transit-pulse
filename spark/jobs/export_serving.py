@@ -36,6 +36,26 @@ from common.spark_session import get_spark
 log = logging.getLogger("export_serving")
 
 SIMPLIFY_TOLERANCE_M = 5.0
+WARD_SIMPLIFY_M = 20.0  # ward outlines only need to read at city zoom
+WARD_COLS = [
+    "ward_no",
+    "ward_name",
+    "assembly_constituency",
+    "population",
+    "area_sq_km",
+    "population_per_sq_km",
+    "stops",
+    "weekday_departures",
+    "routes_serving",
+    "stops_per_10k",
+    "departures_per_1k",
+    "stops_per_sq_km",
+    "walk_access_pct",
+    "coverage_rank",
+    "centroid_lat",
+    "centroid_lon",
+    "geometry",
+]
 
 
 # ---------------------------------------------------------------------- geometry
@@ -67,6 +87,32 @@ def simplify(lon: npt.NDArray[np.float64], lat: npt.NDArray[np.float64], tol_m: 
             keep[k] = True
             stack.extend([(a, k), (k, b)])
     return [int(i) for i in np.flatnonzero(keep)]
+
+
+def simplify_multipolygon(geometry_json: str, tol_m: float = WARD_SIMPLIFY_M) -> str:
+    """Simplify every ring of a GeoJSON (Multi)Polygon; rings stay closed and >= 4 points."""
+    geom = json.loads(geometry_json)
+    polys = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+    out = []
+    for poly in polys:
+        rings = []
+        for ring in poly:
+            arr = np.asarray(ring, dtype=float)
+            keep = simplify(arr[:, 0], arr[:, 1], tol_m)
+            if len(keep) < 4:
+                keep = list(range(len(arr)))
+            rings.append([[round(x, 6), round(y, 6)] for x, y in arr[keep, :2]])
+        out.append(rings)
+    return json.dumps({"type": "MultiPolygon", "coordinates": out}, separators=(",", ":"))
+
+
+def ward_coverage(coverage: DataFrame, wards: DataFrame) -> Iterable[tuple[Any, ...]]:
+    """gold.ward_coverage rows with each ward's simplified outline from silver.wards."""
+    joined = pd.DataFrame(coverage.join(wards.select("ward_no", "geometry"), "ward_no").toPandas())
+    for row in joined.itertuples(index=False):
+        values = row._asdict()
+        values["geometry"] = simplify_multipolygon(values["geometry"])
+        yield tuple(_py(values[c]) for c in WARD_COLS)
 
 
 # ---------------------------------------------------------------------- frames
@@ -281,6 +327,17 @@ def run(spark: SparkSession, settings: Settings, dsn: str) -> dict[str, int]:
             plan.append((name, cols, _rows(read("gold", name), cols)))
         else:
             log.info("gold.%s not built yet (run make performance); skipping", name)
+
+    if table_exists(spark, settings.table_path("gold", "ward_coverage")):
+        plan.append(
+            (
+                "ward_coverage",
+                WARD_COLS,
+                list(ward_coverage(read("gold", "ward_coverage"), read("silver", "wards"))),
+            )
+        )
+    else:
+        log.info("gold.ward_coverage not built yet (run make wards); skipping")
 
     counts: dict[str, int] = {}
     with psycopg.connect(dsn) as conn:

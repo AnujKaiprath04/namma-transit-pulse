@@ -301,6 +301,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/wards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ward Coverage
+         * @description Every BBMP ward with bus stop coverage per resident, as GeoJSON (~190 KB).
+         */
+        get: operations["ward_coverage_network_wards_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vehicles/live": {
         parameters: {
             query?: never;
@@ -761,6 +781,17 @@ export interface components {
             /** Coordinates */
             coordinates: number[][];
         };
+        /** MultiPolygonGeometry */
+        MultiPolygonGeometry: {
+            /**
+             * Type
+             * @default MultiPolygon
+             * @constant
+             */
+            type: "MultiPolygon";
+            /** Coordinates */
+            coordinates: number[][][][];
+        };
         /** NearbyStop */
         NearbyStop: {
             /** Stop Id */
@@ -1112,6 +1143,91 @@ export interface components {
             model_version: string | null;
             /** Stops */
             stops: components["schemas"]["EtaStop"][];
+        };
+        /**
+         * WardCoverage
+         * @description GeoJSON FeatureCollection of BBMP wards with bus stop coverage.
+         */
+        WardCoverage: {
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["WardFeature"][];
+            /** Population */
+            population: number;
+            /** Stops In Wards */
+            stops_in_wards: number;
+            /** Median Stops Per 10K */
+            median_stops_per_10k: number | null;
+            /**
+             * Population Low Walk Access Pct
+             * @description Share of residents in wards with under half their area near a stop
+             */
+            population_low_walk_access_pct: number | null;
+            /** Source */
+            source: string;
+        };
+        /** WardFeature */
+        WardFeature: {
+            /**
+             * Type
+             * @default Feature
+             * @constant
+             */
+            type: "Feature";
+            geometry: components["schemas"]["MultiPolygonGeometry"];
+            properties: components["schemas"]["WardProperties"];
+        };
+        /** WardProperties */
+        WardProperties: {
+            /** Ward No */
+            ward_no: number;
+            /** Ward Name */
+            ward_name: string;
+            /** Assembly Constituency */
+            assembly_constituency: string | null;
+            /**
+             * Population
+             * @description Census 2011
+             */
+            population: number;
+            /** Area Sq Km */
+            area_sq_km: number;
+            /** Population Per Sq Km */
+            population_per_sq_km: number;
+            /**
+             * Stops
+             * @description Stops with at least one weekday departure
+             */
+            stops: number;
+            /** Weekday Departures */
+            weekday_departures: number;
+            /** Routes Serving */
+            routes_serving: number;
+            /** Stops Per 10K */
+            stops_per_10k: number;
+            /** Departures Per 1K */
+            departures_per_1k: number;
+            /** Stops Per Sq Km */
+            stops_per_sq_km: number;
+            /**
+             * Walk Access Pct
+             * @description Share of the ward within 400 m of a stop
+             */
+            walk_access_pct: number;
+            /**
+             * Coverage Rank
+             * @description 1 = fewest stops per resident
+             */
+            coverage_rank: number;
+            /** Centroid Lat */
+            centroid_lat: number;
+            /** Centroid Lon */
+            centroid_lon: number;
         };
     };
     responses: never;
@@ -1520,6 +1636,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StopFrequency"];
+                };
+            };
+        };
+    };
+    ward_coverage_network_wards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardCoverage"];
                 };
             };
         };

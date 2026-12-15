@@ -22,6 +22,9 @@ export type RouteHeadways = S["RouteHeadways"];
 export type NetworkSummary = S["NetworkSummary"];
 export type NetworkStats = S["NetworkStats"];
 export type StopFrequency = S["StopFrequency"];
+export type WardCoverage = S["WardCoverage"];
+export type WardFeature = S["WardFeature"];
+export type WardProperties = S["WardProperties"];
 export type CorridorInfo = S["CorridorInfo"];
 export type CorridorHeatmap = S["CorridorHeatmap"];
 export type CorridorSpeed = S["CorridorSpeed"];
@@ -243,6 +246,20 @@ export function useStopFrequency() {
   return useQuery({
     queryKey: ["stop-frequency"],
     queryFn: ({ signal }) => apiGet<StopFrequency>("/stops/frequency", undefined, signal),
+    staleTime: 30 * MIN,
+  });
+}
+
+/** Ward coverage; null until `make wards` has run (the API answers 404). */
+export function useWardCoverage() {
+  return useQuery({
+    queryKey: ["ward-coverage"],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${apiBase()}/network/wards`, { signal });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`GET /network/wards: ${res.status}`);
+      return (await res.json()) as WardCoverage;
+    },
     staleTime: 30 * MIN,
   });
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any
 
+import psycopg
 from fastapi import APIRouter, HTTPException, Query
 
 from app.deps import State, live_filter
@@ -26,6 +27,7 @@ from app.models import (
     ShapeFeature,
     StopDelay,
     StopFrequency,
+    WardCoverage,
 )
 
 router = APIRouter(tags=["network"])
@@ -294,6 +296,44 @@ async def stops_frequency(state: State) -> StopFrequency:
     return StopFrequency(
         stops=[(round(r["lon"], 5), round(r["lat"], 5), r["weekday_departures"]) for r in rows]
     )
+
+
+WARD_SOURCE = (
+    "BBMP ward map (2010, 198 wards) with Census 2011 population, from DataMeet "
+    "Municipal_Spatial_Data (CC BY-SA 2.5 India)"
+)
+
+
+@router.get("/network/wards", response_model=WardCoverage)
+async def ward_coverage(state: State) -> dict[str, Any]:
+    """Every BBMP ward with bus stop coverage per resident, as GeoJSON (~190 KB)."""
+    try:
+        rows = await state.db.fetch_all("SELECT * FROM serving.ward_coverage ORDER BY ward_no")
+    except psycopg.errors.UndefinedTable:  # database created before 05_wards.sql
+        rows = []
+    if not rows:
+        raise HTTPException(404, "no ward coverage yet: run `make wards` then `make export`")
+    population = sum(r["population"] for r in rows)
+    per_10k = sorted(r["stops_per_10k"] for r in rows)
+    mid = len(per_10k) // 2
+    median = per_10k[mid] if len(per_10k) % 2 else (per_10k[mid - 1] + per_10k[mid]) / 2
+    low_access = sum(r["population"] for r in rows if r["walk_access_pct"] < 50)
+    return {
+        "features": [
+            {
+                "geometry": r["geometry"],
+                "properties": {k: v for k, v in r.items() if k != "geometry"},
+            }
+            for r in rows
+        ],
+        "population": population,
+        "stops_in_wards": sum(r["stops"] for r in rows),
+        "median_stops_per_10k": round(median, 2),
+        "population_low_walk_access_pct": round(100 * low_access / population, 1)
+        if population
+        else None,
+        "source": WARD_SOURCE,
+    }
 
 
 def _round(v: float | None, nd: int) -> float | None:

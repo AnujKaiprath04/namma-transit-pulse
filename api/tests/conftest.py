@@ -97,6 +97,23 @@ def _load(conn: psycopg.Connection[Any]) -> None:
              9000, 320),
         ],
     )  # fmt: skip
+    square = Jsonb(
+        {
+            "type": "MultiPolygon",
+            "coordinates": [
+                [[[77.60, 12.90], [77.63, 12.90], [77.63, 12.93], [77.60, 12.93], [77.60, 12.90]]]
+            ],
+        }
+    )
+    ins(
+        "ward_coverage",
+        [
+            (151, "Koramangala", "BTM Layout", 40000, 5.0, 8000.0, 20, 6000, 80, 5.0, 150.0,
+             4.0, 92.5, 2, 12.915, 77.615, square),
+            (7, "Byatarayanapura", "Byatarayanapura", 30000, 10.0, 3000.0, 3, 300, 12, 1.0, 10.0,
+             0.3, 40.0, 1, 13.06, 77.59, square),
+        ],
+    )  # fmt: skip
     ins(
         "route_stops",
         [

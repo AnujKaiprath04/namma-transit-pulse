@@ -195,6 +195,50 @@ class StopFrequency(BaseModel):
     stops: list[tuple[float, float, int]]
 
 
+class MultiPolygonGeometry(BaseModel):
+    type: Literal["MultiPolygon"] = "MultiPolygon"
+    coordinates: list[list[list[list[float]]]]
+
+
+class WardProperties(BaseModel):
+    ward_no: int
+    ward_name: str
+    assembly_constituency: str | None
+    population: int = Field(description="Census 2011")
+    area_sq_km: float
+    population_per_sq_km: float
+    stops: int = Field(description="Stops with at least one weekday departure")
+    weekday_departures: int
+    routes_serving: int
+    stops_per_10k: float
+    departures_per_1k: float
+    stops_per_sq_km: float
+    walk_access_pct: float = Field(description="Share of the ward within 400 m of a stop")
+    coverage_rank: int = Field(description="1 = fewest stops per resident")
+    centroid_lat: float
+    centroid_lon: float
+
+
+class WardFeature(BaseModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: MultiPolygonGeometry
+    properties: WardProperties
+
+
+class WardCoverage(BaseModel):
+    """GeoJSON FeatureCollection of BBMP wards with bus stop coverage."""
+
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    features: list[WardFeature]
+    population: int
+    stops_in_wards: int
+    median_stops_per_10k: float | None
+    population_low_walk_access_pct: float | None = Field(
+        description="Share of residents in wards with under half their area near a stop"
+    )
+    source: str
+
+
 # ---------------------------------------------------------------- live
 class Vehicle(BaseModel):
     vehicle_id: str

@@ -596,6 +596,28 @@
         }
       }
     },
+    "/network/metro": {
+      "get": {
+        "tags": [
+          "network"
+        ],
+        "summary": "Metro Network",
+        "description": "Namma Metro lines and stations, with how well buses serve each station.",
+        "operationId": "metro_network_network_metro_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetroNetwork"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/vehicles/live": {
       "get": {
         "tags": [
@@ -1931,6 +1953,303 @@
           "coordinates"
         ],
         "title": "LineStringGeometry"
+      },
+      "MetroLine": {
+        "properties": {
+          "route_id": {
+            "type": "string",
+            "title": "Route Id"
+          },
+          "line_name": {
+            "type": "string",
+            "title": "Line Name",
+            "description": "Purple, Green, Yellow or Pink"
+          },
+          "route_long_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Long Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "#RRGGBB from the feed"
+          },
+          "weekday_trips": {
+            "type": "integer",
+            "title": "Weekday Trips"
+          },
+          "stations": {
+            "type": "integer",
+            "title": "Stations"
+          },
+          "length_km": {
+            "type": "number",
+            "title": "Length Km"
+          },
+          "coords": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Coords",
+            "description": "[[lon, lat], ...] simplified to 10 m"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route_id",
+          "line_name",
+          "route_long_name",
+          "color",
+          "weekday_trips",
+          "stations",
+          "length_km",
+          "coords"
+        ],
+        "title": "MetroLine"
+      },
+      "MetroNetwork": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/MetroLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/MetroStation"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "median_nearest_bus_stop_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Nearest Bus Stop M"
+          },
+          "median_peak_buses_per_hour": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Peak Buses Per Hour"
+          },
+          "stations_with_feeder": {
+            "type": "integer",
+            "title": "Stations With Feeder",
+            "description": "Stations with a Metro Feeder route in 400 m"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "stations",
+          "median_nearest_bus_stop_m",
+          "median_peak_buses_per_hour",
+          "stations_with_feeder",
+          "source"
+        ],
+        "title": "MetroNetwork"
+      },
+      "MetroStation": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "title": "Station Id"
+          },
+          "station_name": {
+            "type": "string",
+            "title": "Station Name"
+          },
+          "station_name_kn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Name Kn"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "route_ids of the lines calling here"
+          },
+          "is_interchange": {
+            "type": "boolean",
+            "title": "Is Interchange"
+          },
+          "weekday_trains": {
+            "type": "integer",
+            "title": "Weekday Trains"
+          },
+          "peak_trains_per_hour": {
+            "type": "number",
+            "title": "Peak Trains Per Hour",
+            "description": "08:00-09:59, both directions"
+          },
+          "first_train": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Train"
+          },
+          "last_train": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Train"
+          },
+          "nearest_bus_stop_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearest Bus Stop M",
+            "description": "Straight line from the nearest entrance to the nearest served bus stop"
+          },
+          "nearest_bus_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearest Bus Stop"
+          },
+          "bus_stops_400m": {
+            "type": "integer",
+            "title": "Bus Stops 400M"
+          },
+          "bus_routes_400m": {
+            "type": "integer",
+            "title": "Bus Routes 400M",
+            "description": "Distinct public route numbers within 400 m"
+          },
+          "feeder_routes_400m": {
+            "type": "integer",
+            "title": "Feeder Routes 400M",
+            "description": "BMTC Metro Feeder (MF-*) routes within 400 m"
+          },
+          "feeder_routes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeder Routes"
+          },
+          "bus_departures_400m": {
+            "type": "integer",
+            "title": "Bus Departures 400M",
+            "description": "Weekday bus departures within 400 m"
+          },
+          "peak_bus_departures_per_hour": {
+            "type": "number",
+            "title": "Peak Bus Departures Per Hour"
+          },
+          "access_rank": {
+            "type": "integer",
+            "title": "Access Rank",
+            "description": "1 = fewest buses an hour at the morning peak"
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "station_name",
+          "station_name_kn",
+          "lat",
+          "lon",
+          "lines",
+          "is_interchange",
+          "weekday_trains",
+          "peak_trains_per_hour",
+          "first_train",
+          "last_train",
+          "nearest_bus_stop_m",
+          "nearest_bus_stop",
+          "bus_stops_400m",
+          "bus_routes_400m",
+          "feeder_routes_400m",
+          "feeder_routes",
+          "bus_departures_400m",
+          "peak_bus_departures_per_hour",
+          "access_rank"
+        ],
+        "title": "MetroStation"
       },
       "MultiPolygonGeometry": {
         "properties": {

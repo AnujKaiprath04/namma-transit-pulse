@@ -58,6 +58,41 @@ WARD_COLS = [
 ]
 
 
+METRO_SIMPLIFY_M = 10.0
+METRO_LINE_COLS = [
+    "route_id",
+    "line_name",
+    "route_long_name",
+    "color",
+    "weekday_trips",
+    "stations",
+    "length_km",
+    "coords",
+]
+METRO_STATION_COLS = [
+    "station_id",
+    "station_name",
+    "station_name_kn",
+    "lat",
+    "lon",
+    "lines",
+    "is_interchange",
+    "weekday_trains",
+    "peak_trains_per_hour",
+    "first_train",
+    "last_train",
+    "nearest_bus_stop_m",
+    "nearest_bus_stop",
+    "bus_stops_400m",
+    "bus_routes_400m",
+    "feeder_routes_400m",
+    "feeder_routes",
+    "bus_departures_400m",
+    "peak_bus_departures_per_hour",
+    "access_rank",
+]
+
+
 # ---------------------------------------------------------------------- geometry
 def simplify(lon: npt.NDArray[np.float64], lat: npt.NDArray[np.float64], tol_m: float) -> list[int]:
     """Ramer-Douglas-Peucker on a local metre projection; returns kept indices.
@@ -113,6 +148,27 @@ def ward_coverage(coverage: DataFrame, wards: DataFrame) -> Iterable[tuple[Any, 
         values = row._asdict()
         values["geometry"] = simplify_multipolygon(values["geometry"])
         yield tuple(_py(values[c]) for c in WARD_COLS)
+
+
+def simplify_path(coords_json: str, tol_m: float = METRO_SIMPLIFY_M) -> str:
+    """Simplify a [[lon, lat], ...] line, keeping both ends."""
+    arr = np.asarray(json.loads(coords_json), dtype=float)
+    if len(arr) < 3:
+        return json.dumps(arr.round(6).tolist(), separators=(",", ":"))
+    keep = simplify(arr[:, 0], arr[:, 1], tol_m)
+    return json.dumps([[round(x, 6), round(y, 6)] for x, y in arr[keep, :2]], separators=(",", ":"))
+
+
+def metro_line_rows(lines: DataFrame) -> list[tuple[Any, ...]]:
+    pdf = cast(pd.DataFrame, lines.select(*METRO_LINE_COLS).toPandas())
+    pdf["coords"] = [simplify_path(c) for c in pdf["coords"]]
+    return list(pdf.itertuples(index=False, name=None))
+
+
+def metro_station_rows(access: DataFrame) -> list[tuple[Any, ...]]:
+    pdf = cast(pd.DataFrame, access.select(*METRO_STATION_COLS).toPandas())
+    pdf["lines"] = [list(v) for v in pdf["lines"]]  # numpy array -> list for COPY
+    return list(pdf.itertuples(index=False, name=None))
 
 
 # ---------------------------------------------------------------------- frames
@@ -338,6 +394,20 @@ def run(spark: SparkSession, settings: Settings, dsn: str) -> dict[str, int]:
         )
     else:
         log.info("gold.ward_coverage not built yet (run make wards); skipping")
+
+    if table_exists(spark, settings.table_path("gold", "metro_station_access")):
+        plan.append(
+            ("metro_lines", METRO_LINE_COLS, metro_line_rows(read("silver", "metro_lines")))
+        )
+        plan.append(
+            (
+                "metro_stations",
+                METRO_STATION_COLS,
+                metro_station_rows(read("gold", "metro_station_access")),
+            )
+        )
+    else:
+        log.info("gold.metro_station_access not built yet (run make metro); skipping")
 
     counts: dict[str, int] = {}
     with psycopg.connect(dsn) as conn:

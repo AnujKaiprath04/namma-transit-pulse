@@ -25,6 +25,9 @@ export type StopFrequency = S["StopFrequency"];
 export type WardCoverage = S["WardCoverage"];
 export type WardFeature = S["WardFeature"];
 export type WardProperties = S["WardProperties"];
+export type MetroNetwork = S["MetroNetwork"];
+export type MetroLine = S["MetroLine"];
+export type MetroStation = S["MetroStation"];
 export type CorridorInfo = S["CorridorInfo"];
 export type CorridorHeatmap = S["CorridorHeatmap"];
 export type CorridorSpeed = S["CorridorSpeed"];
@@ -261,6 +264,21 @@ export function useWardCoverage() {
       return (await res.json()) as WardCoverage;
     },
     staleTime: 30 * MIN,
+  });
+}
+
+/** Namma Metro lines and stations with bus access; null until `make metro` has run. */
+export function useMetroNetwork(enabled = true) {
+  return useQuery({
+    queryKey: ["metro-network"],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${apiBase()}/network/metro`, { signal });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`GET /network/metro: ${res.status}`);
+      return (await res.json()) as MetroNetwork;
+    },
+    staleTime: 30 * MIN,
+    enabled,
   });
 }
 

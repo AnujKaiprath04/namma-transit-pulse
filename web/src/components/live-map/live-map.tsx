@@ -10,7 +10,7 @@
 
 import type { PickingInfo } from "@deck.gl/core";
 import { latLngToCell } from "h3-js";
-import { Hexagon, Layers } from "lucide-react";
+import { Hexagon, Layers, TrainFront } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
 
@@ -22,9 +22,20 @@ import { BaseMap, escapeHtml, tooltip, type Tooltip } from "@/components/map/bas
 import { useFocus, useLiveStore, useLiveVersion, useTheme } from "@/components/providers";
 import { RouteSearch } from "@/components/route-search";
 import { Stat } from "@/components/ui";
-import { useConditions, useNetworkSummary, useRoute, type Alert, type RouteStop } from "@/lib/api";
+import {
+  useConditions,
+  useMetroNetwork,
+  useNetworkSummary,
+  useRoute,
+  type Alert,
+  type MetroLine,
+  type MetroNetwork,
+  type MetroStation,
+  type RouteStop,
+} from "@/lib/api";
 import { COLORS, formatDelay, formatIST, formatMinutes, rgbCss } from "@/lib/format";
 import { positionAt, simTime, sortedAlerts, type Track } from "@/lib/live";
+import { hexToRgb } from "@/lib/metro";
 
 const ALERT_WINDOW_MS = 15 * 60 * 1000; // pulse alerts from the last 15 simulated minutes
 const H3_RES = 8;
@@ -38,6 +49,8 @@ export default function LiveMap() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [route, setRoute] = useState<{ route_id: string; route_short_name: string } | null>(null);
   const [showHexes, setShowHexes] = useState(false);
+  const [showMetro, setShowMetro] = useState(false);
+  const metro = useMetroNetwork(showMetro).data ?? null;
   const [focusAlertId, setFocusAlertId] = useState<string | null>(null);
   const { data: routeDetail } = useRoute(route?.route_id);
   const whatIfEnabled = useConditions().data?.enabled ?? true;
@@ -145,6 +158,25 @@ export default function LiveMap() {
           )}<br/>${escapeHtml(describeAlert(a))}`,
         );
       }
+      case "metro-stations": {
+        const s = o as MetroStation;
+        const kn = s.station_name_kn ? `<br/><span lang="kn">${escapeHtml(s.station_name_kn)}</span>` : "";
+        const bus =
+          s.nearest_bus_stop_m !== null
+            ? `<br/><span style="color:${rgbCss(COLORS.grey)}">Bus stop ${Math.round(s.nearest_bus_stop_m)} m · ${Math.round(
+                s.peak_bus_departures_per_hour,
+              )} buses/h at peak</span>`
+            : "";
+        return tooltip(`<b>${escapeHtml(s.station_name)}</b> metro${kn}${bus}`);
+      }
+      case "metro-lines": {
+        const l = o as MetroLine;
+        return tooltip(
+          `<b style="color:${rgbCss(hexToRgb(l.color))}">${escapeHtml(l.line_name)} Line</b><br/>${escapeHtml(
+            l.route_long_name ?? "",
+          )}`,
+        );
+      }
       case "congestion": {
         const h = o as HexSpeed;
         return tooltip(`${h.speed.toFixed(1)} km/h average<br/>${h.buses} moving bus${h.buses === 1 ? "" : "es"}`);
@@ -169,6 +201,7 @@ export default function LiveMap() {
         hexes={hexes}
         alerts={alerts}
         focusAlertId={focusAlertId}
+        metro={showMetro ? metro : null}
         dark={theme === "dark"}
         onClick={onClick}
         getTooltip={getTooltip}
@@ -184,24 +217,28 @@ export default function LiveMap() {
         />
         <div className="flex flex-col items-end gap-2 lg:ml-auto">
           <KpiStrip />
-          <button
-            type="button"
-            aria-pressed={showHexes}
-            onClick={() => setShowHexes((s) => !s)}
-            className={
-              "pointer-events-auto mr-10 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow lg:mr-0 " +
-              (showHexes ? "border-accent/50 bg-accent/15 text-accent" : "border-border bg-card text-muted hover:text-fg")
-            }
-            title="Average speed of moving buses per H3 hexagon"
-          >
-            <Hexagon size={13} /> Congestion
-          </button>
+          <div className="pointer-events-auto mr-10 flex gap-2 lg:mr-0">
+            <LayerToggle
+              on={showHexes}
+              onToggle={() => setShowHexes((v) => !v)}
+              title="Average speed of moving buses per H3 hexagon"
+              icon={<Hexagon size={13} />}
+              label="Congestion"
+            />
+            <LayerToggle
+              on={showMetro}
+              onToggle={() => setShowMetro((v) => !v)}
+              title="Namma Metro lines and stations (unofficial timetable feed)"
+              icon={<TrainFront size={13} />}
+              label="Metro"
+            />
+          </div>
         </div>
       </div>
 
       <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-2">
         <WhatIfPanel conditions={conditions} enabled={whatIfEnabled} observedSpeedup={store.observedSpeedup} />
-        <Legend hexes={showHexes} />
+        <Legend hexes={showHexes} metro={showMetro ? metro : null} />
       </div>
 
       {empty && (
@@ -247,6 +284,7 @@ function AnimatedLayers({
   hexes,
   alerts,
   focusAlertId,
+  metro,
   dark,
   onClick,
   getTooltip,
@@ -260,6 +298,7 @@ function AnimatedLayers({
   hexes: HexSpeed[] | null;
   alerts: Alert[];
   focusAlertId: string | null;
+  metro: MetroNetwork | null;
   dark: boolean;
   onClick: (info: PickingInfo) => void;
   getTooltip: (info: PickingInfo) => Tooltip;
@@ -308,6 +347,7 @@ function AnimatedLayers({
     hexes,
     alerts,
     focusAlertId,
+    metro,
     nowMs: now,
     dark,
   });
@@ -345,7 +385,36 @@ function KpiStrip() {
   );
 }
 
-function Legend({ hexes }: { hexes: boolean }) {
+function LayerToggle({
+  on,
+  onToggle,
+  title,
+  icon,
+  label,
+}: {
+  on: boolean;
+  onToggle: () => void;
+  title: string;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={
+        "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow " +
+        (on ? "border-accent/60 bg-card text-accent" : "border-border bg-card text-muted hover:text-fg")
+      }
+      title={title}
+    >
+      {icon} {label}
+    </button>
+  );
+}
+
+function Legend({ hexes, metro }: { hexes: boolean; metro: MetroNetwork | null }) {
   const [open, setOpen] = useState(true);
   return (
     <div className="hidden rounded-xl border border-border bg-overlay px-3 py-2 text-[11px] text-muted backdrop-blur sm:block">
@@ -362,6 +431,16 @@ function Legend({ hexes }: { hexes: boolean }) {
             <div className="flex items-center gap-2">
               <span className="h-2 w-24 rounded-full" style={{ background: `linear-gradient(90deg, ${rgbCss(COLORS.red)}, ${rgbCss(COLORS.amber)}, ${rgbCss(COLORS.green)})` }} />
               <span>8 · 15 · 25+ km/h</span>
+            </div>
+          )}
+          {metro && (
+            <div className="flex items-center gap-3">
+              {metro.lines.map((l) => (
+                <span key={l.route_id} className="flex items-center gap-1">
+                  <span className="h-1 w-3 rounded-full" style={{ background: rgbCss(hexToRgb(l.color)) }} />
+                  {l.line_name}
+                </span>
+              ))}
             </div>
           )}
           <div className="flex items-center gap-3">

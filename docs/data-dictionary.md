@@ -24,6 +24,15 @@ Every table in the lake and the serving database, by layer. Lake tables live und
 | stop_service_frequency | stop x day_type x hour | `departures`, `routes_serving`, names (EN + KN), coordinates. Day types: weekday (Wednesday), saturday, sunday. Hours past 24:00 wrap to 0-23 |
 | ward_coverage | BBMP ward (198, 2010 map) | `population` (Census 2011), `area_sq_km`, `population_per_sq_km`, `stops` (stops with weekday service inside the ward), `weekday_departures`, `routes_serving`, `stops_per_10k`, `departures_per_1k`, `stops_per_sq_km`, `walk_access_pct` (share of the ward within 400 m straight line of a served stop), `coverage_rank` (1 = fewest stops per resident), centroid. See [ADR 0011](decisions/0011-ward-coverage.md) |
 
+## Metro (`make metro`, Airflow `gtfs_refresh` weekly)
+
+| Table | Grain | Columns |
+|---|---|---|
+| bronze.metro_&lt;file&gt; | one row per row of that metro GTFS file, partitioned by `_feed_version` | every column as a string, `_ingested_at` |
+| silver.metro_stations | station | `station_id` (key), `station_name`, `station_name_kn`, `lat`, `lon`, `lines` (array of route ids), `is_interchange`, `weekday_trains` (Wednesday departures, a trip's last stop excluded), `peak_trains_per_hour` (08:00-09:59, both directions), `first_train`, `last_train`, `entrances` (GeoJSON MultiPoint; the station point when OpenStreetMap has none) |
+| silver.metro_lines | line | `route_id` (key), `line_name`, `route_long_name`, `color`, `weekday_trips`, `stations`, `length_km`, `coords` (the longest weekday shape, `[[lon, lat], ...]`) |
+| gold.metro_station_access | station | the station columns plus `nearest_bus_stop_m` / `nearest_bus_stop` (straight line from the nearest entrance to the nearest served bus stop), `bus_stops_400m`, `bus_routes_400m` (by public route number), `feeder_routes_400m` / `feeder_routes` (BMTC Metro Feeder, MF-*), `bus_departures_400m` (weekday), `peak_bus_departures_per_hour`, `access_rank` (1 = fewest peak buses an hour). See [ADR 0012](decisions/0012-metro-first-last-mile.md) |
+
 ## Wards (`make wards`, Airflow `gtfs_refresh` weekly)
 
 | Table | Grain | Columns |
@@ -59,7 +68,7 @@ Every table in the lake and the serving database, by layer. Lake tables live und
 ## Quality (`make quality`)
 
 Not a table of its own: each suite run writes one row to `serving.pipeline_runs` with job name
-`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 15 suites and
+`quality.<layer>.<table>`, status, and the failed expectations in `details`. The 17 suites and
 their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
 
 ## Serving (Postgres)
@@ -76,4 +85,6 @@ their rules are listed in [spark/quality/README.md](../spark/quality/README.md).
 | serving.stops | Stops with `stop_name_kn`, `weekday_departures`, `routes_serving` |
 | serving.corridor_speed_hourly, headway_regularity, route_stop_delay | Copies of the gold performance marts |
 | serving.ward_coverage | Copy of gold.ward_coverage plus `geometry` JSONB simplified to 20 m (about 190 KB for all wards) |
+| serving.metro_lines | Copy of silver.metro_lines with `coords` JSONB simplified to 10 m |
+| serving.metro_stations | Copy of gold.metro_station_access (`lines` as TEXT[]) |
 | serving.ml_models | `model_name`, `version` (key), `trained_at`, `features` and `metrics` JSONB, `model` (XGBoost JSON bytes); written by `jobs.train_eta` only when the model beats the historical baseline; the API loads the newest version |

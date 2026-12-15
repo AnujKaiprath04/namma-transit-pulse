@@ -10,7 +10,7 @@ PYTHON    ?= .venv/bin/python
 SPARK_RUN  = $(COMPOSE) run --rm spark python -m
 
 .PHONY: help env venv up up-lite up-airflow up-ui down clean ps logs build \
-        download seed batch bronze silver gold wards batch-local simulate simulate-stop \
+        download seed batch bronze silver gold wards metro batch-local simulate simulate-stop \
         simulate-local simulate-dry stream stream-stop live \
         db-migrate performance export serve quality weather eta api api-stop api-local api-types \
         web web-stop web-dev web-check screenshots edge edge-stop \
@@ -76,7 +76,10 @@ gold: env ## silver -> gold network marts
 wards: env ## BBMP ward boundaries + Census population -> gold.ward_coverage (needs `make gold`)
 	$(SPARK_RUN) jobs.ward_coverage
 
-batch: bronze silver gold wards ## Run bronze -> silver -> gold (+ ward coverage) on the current feed
+metro: env ## Namma Metro GTFS -> metro stations, lines and bus access per station (needs `make gold`)
+	$(SPARK_RUN) jobs.metro_gtfs
+
+batch: bronze silver gold wards metro ## Run bronze -> silver -> gold (+ wards, metro) on the current feed
 
 seed: download batch ## First-time setup: download GTFS, then build every table
 
@@ -86,7 +89,8 @@ batch-local: ## Run the whole batch in the local venv, writing to data/lake (no 
 		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.bronze_gtfs --manifest ../data/gtfs/latest.json && \
 		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.silver_gtfs && \
 		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.gold_network && \
-		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.ward_coverage
+		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.ward_coverage && \
+		LAKE_ROOT=../data/lake ../$(PYTHON) -m jobs.metro_gtfs
 
 # ----------------------------------------------------------------- streaming
 

@@ -321,6 +321,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/network/metro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metro Network
+         * @description Namma Metro lines and stations, with how well buses serve each station.
+         */
+        get: operations["metro_network_network_metro_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vehicles/live": {
         parameters: {
             query?: never;
@@ -780,6 +800,119 @@ export interface components {
             type: "LineString";
             /** Coordinates */
             coordinates: number[][];
+        };
+        /** MetroLine */
+        MetroLine: {
+            /** Route Id */
+            route_id: string;
+            /**
+             * Line Name
+             * @description Purple, Green, Yellow or Pink
+             */
+            line_name: string;
+            /** Route Long Name */
+            route_long_name: string | null;
+            /**
+             * Color
+             * @description #RRGGBB from the feed
+             */
+            color: string | null;
+            /** Weekday Trips */
+            weekday_trips: number;
+            /** Stations */
+            stations: number;
+            /** Length Km */
+            length_km: number;
+            /**
+             * Coords
+             * @description [[lon, lat], ...] simplified to 10 m
+             */
+            coords: [
+                number,
+                number
+            ][];
+        };
+        /** MetroNetwork */
+        MetroNetwork: {
+            /** Lines */
+            lines: components["schemas"]["MetroLine"][];
+            /** Stations */
+            stations: components["schemas"]["MetroStation"][];
+            /** Median Nearest Bus Stop M */
+            median_nearest_bus_stop_m: number | null;
+            /** Median Peak Buses Per Hour */
+            median_peak_buses_per_hour: number | null;
+            /**
+             * Stations With Feeder
+             * @description Stations with a Metro Feeder route in 400 m
+             */
+            stations_with_feeder: number;
+            /** Source */
+            source: string;
+        };
+        /** MetroStation */
+        MetroStation: {
+            /** Station Id */
+            station_id: string;
+            /** Station Name */
+            station_name: string;
+            /** Station Name Kn */
+            station_name_kn: string | null;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Lines
+             * @description route_ids of the lines calling here
+             */
+            lines: string[];
+            /** Is Interchange */
+            is_interchange: boolean;
+            /** Weekday Trains */
+            weekday_trains: number;
+            /**
+             * Peak Trains Per Hour
+             * @description 08:00-09:59, both directions
+             */
+            peak_trains_per_hour: number;
+            /** First Train */
+            first_train: string | null;
+            /** Last Train */
+            last_train: string | null;
+            /**
+             * Nearest Bus Stop M
+             * @description Straight line from the nearest entrance to the nearest served bus stop
+             */
+            nearest_bus_stop_m: number | null;
+            /** Nearest Bus Stop */
+            nearest_bus_stop: string | null;
+            /** Bus Stops 400M */
+            bus_stops_400m: number;
+            /**
+             * Bus Routes 400M
+             * @description Distinct public route numbers within 400 m
+             */
+            bus_routes_400m: number;
+            /**
+             * Feeder Routes 400M
+             * @description BMTC Metro Feeder (MF-*) routes within 400 m
+             */
+            feeder_routes_400m: number;
+            /** Feeder Routes */
+            feeder_routes: string | null;
+            /**
+             * Bus Departures 400M
+             * @description Weekday bus departures within 400 m
+             */
+            bus_departures_400m: number;
+            /** Peak Bus Departures Per Hour */
+            peak_bus_departures_per_hour: number;
+            /**
+             * Access Rank
+             * @description 1 = fewest buses an hour at the morning peak
+             */
+            access_rank: number;
         };
         /** MultiPolygonGeometry */
         MultiPolygonGeometry: {
@@ -1656,6 +1789,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WardCoverage"];
+                };
+            };
+        };
+    };
+    metro_network_network_metro_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetroNetwork"];
                 };
             };
         };

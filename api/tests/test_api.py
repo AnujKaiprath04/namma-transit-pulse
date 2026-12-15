@@ -152,6 +152,25 @@ def test_ward_coverage(client: TestClient) -> None:
     assert "Census 2011" in body["source"]
 
 
+def test_metro_network(client: TestClient) -> None:
+    body = client.get("/network/metro").json()
+    assert [line["line_name"] for line in body["lines"]] == ["Purple", "Green"]
+    assert body["lines"][0]["coords"][0] == [77.70, 12.99]
+    # Weakest bus link first.
+    assert [s["station_name"] for s in body["stations"]] == [
+        "Hoodi",
+        "Sri Sathya Sai Hospital",
+        "Majestic",
+    ]
+    majestic = body["stations"][-1]
+    assert majestic["lines"] == ["GREEN", "PURPLE"] and majestic["is_interchange"]
+    assert majestic["feeder_routes"] is None
+    assert body["median_nearest_bus_stop_m"] == 130.0
+    assert body["median_peak_buses_per_hour"] == 132.0
+    assert body["stations_with_feeder"] == 2
+    assert "ODbL" in body["source"]
+
+
 def test_stops_frequency(client: TestClient) -> None:
     body = client.get("/stops/frequency").json()
     assert body["columns"] == ["lon", "lat", "weekday_departures"]

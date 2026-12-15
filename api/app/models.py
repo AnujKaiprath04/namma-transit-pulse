@@ -240,6 +240,51 @@ class WardCoverage(BaseModel):
 
 
 # ---------------------------------------------------------------- live
+class MetroLine(BaseModel):
+    route_id: str
+    line_name: str = Field(description="Purple, Green, Yellow or Pink")
+    route_long_name: str | None
+    color: str | None = Field(description="#RRGGBB from the feed")
+    weekday_trips: int
+    stations: int
+    length_km: float
+    coords: list[tuple[float, float]] = Field(description="[[lon, lat], ...] simplified to 10 m")
+
+
+class MetroStation(BaseModel):
+    station_id: str
+    station_name: str
+    station_name_kn: str | None
+    lat: float
+    lon: float
+    lines: list[str] = Field(description="route_ids of the lines calling here")
+    is_interchange: bool
+    weekday_trains: int
+    peak_trains_per_hour: float = Field(description="08:00-09:59, both directions")
+    first_train: str | None
+    last_train: str | None
+    nearest_bus_stop_m: float | None = Field(
+        description="Straight line from the nearest entrance to the nearest served bus stop"
+    )
+    nearest_bus_stop: str | None
+    bus_stops_400m: int
+    bus_routes_400m: int = Field(description="Distinct public route numbers within 400 m")
+    feeder_routes_400m: int = Field(description="BMTC Metro Feeder (MF-*) routes within 400 m")
+    feeder_routes: str | None
+    bus_departures_400m: int = Field(description="Weekday bus departures within 400 m")
+    peak_bus_departures_per_hour: float
+    access_rank: int = Field(description="1 = fewest buses an hour at the morning peak")
+
+
+class MetroNetwork(BaseModel):
+    lines: list[MetroLine]
+    stations: list[MetroStation]
+    median_nearest_bus_stop_m: float | None
+    median_peak_buses_per_hour: float | None
+    stations_with_feeder: int = Field(description="Stations with a Metro Feeder route in 400 m")
+    source: str
+
+
 class Vehicle(BaseModel):
     vehicle_id: str
     trip_id: str | None

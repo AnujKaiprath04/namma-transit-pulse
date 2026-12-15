@@ -115,6 +115,27 @@ def _load(conn: psycopg.Connection[Any]) -> None:
         ],
     )  # fmt: skip
     ins(
+        "metro_lines",
+        [
+            ("PURPLE", "Purple", "Whitefield - Challaghatta", "#8C2877", 346, 37, 43.4,
+             Jsonb([[77.70, 12.99], [77.57, 12.97]])),
+            ("GREEN", "Green", "Madavara - Silk Institute", "#009933", 310, 32, 33.1,
+             Jsonb([[77.57, 13.05], [77.57, 12.86]])),
+        ],
+    )  # fmt: skip
+    ins(
+        "metro_stations",
+        [
+            ("MJST", "Majestic", "ಮೆಜೆಸ್ಟಿಕ್", 12.976, 77.572, ["GREEN", "PURPLE"], True, 651, 54.0,
+             "05:00", "23:59", 155.3, "Kempegowda Bus Station", 9, 845, 0, None, 19395, 1375.5, 3),
+            ("DKIA", "Hoodi", None, 12.989, 77.711, ["PURPLE"], False, 265, 14.5, "05:15", "00:06",
+             7.0, "Hoodi Metro Station", 2, 87, 2, "MF-1C, MF-9", 533, 40.0, 1),
+            ("SSHP", "Sri Sathya Sai Hospital", None, 12.98, 77.73, ["PURPLE"], False, 260, 14.0,
+             "05:15", "23:50", 130.0, "Sathya Sai Hospital", 2, 32, 4, "MF-1G, MF-3", 1798, 132.0,
+             2),
+        ],
+    )  # fmt: skip
+    ins(
         "route_stops",
         [
             ("R500D", 0, 1, "ST1", 0.0, 0),

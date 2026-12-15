@@ -15,6 +15,8 @@ const LANES: { title: string; boxes: Box[] }[] = [
     title: "Sources",
     boxes: [
       { name: "BMTC GTFS", tech: "Vonter/bmtc-gtfs", note: "5,005 routes, 10,171 stops, 67k trips (unofficial)" },
+      { name: "Namma Metro GTFS", tech: "Vonter/bmrcl-gtfs", note: "4 lines, 88 stations, for first/last-mile bus access (unofficial)" },
+      { name: "BBMP wards", tech: "DataMeet", note: "198 ward outlines with Census 2011 population" },
       { name: "GPS simulator", tech: "Python", note: "Drives buses along real shapes on the real timetable, emits GTFS-RT style JSON" },
     ],
   },
@@ -156,7 +158,23 @@ export default function AboutPage() {
             <a className="text-accent hover:underline" href="https://github.com/Vonter/bmtc-gtfs" target="_blank" rel="noreferrer">
               Vonter/bmtc-gtfs
             </a>
-            , a community GTFS feed for BMTC.
+            , a community GTFS feed for BMTC; metro timetable:{" "}
+            <a className="text-accent hover:underline" href="https://github.com/Vonter/bmrcl-gtfs" target="_blank" rel="noreferrer">
+              Vonter/bmrcl-gtfs
+            </a>{" "}
+            (ODbL), built from BMRCL&apos;s published timings.
+          </li>
+          <li>
+            Ward boundaries and Census 2011 population:{" "}
+            <a
+              className="text-accent hover:underline"
+              href="https://github.com/datameet/Municipal_Spatial_Data"
+              target="_blank"
+              rel="noreferrer"
+            >
+              DataMeet Municipal_Spatial_Data
+            </a>{" "}
+            (CC BY-SA 2.5 India).
           </li>
           <li>
             Map data ©{" "}
@@ -169,7 +187,7 @@ export default function AboutPage() {
             </a>
             .
           </li>
-          <li>Not affiliated with BMTC or the Government of Karnataka.</li>
+          <li>Not affiliated with BMTC, BMRCL or the Government of Karnataka.</li>
           <li>
             Source code:{" "}
             <a className="text-accent hover:underline" href={REPO_URL} target="_blank" rel="noreferrer">

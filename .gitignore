@@ -26,6 +26,8 @@ web/.next/
 .terraform/
 *.tfstate
 *.tfstate.*
+tfplan
+infra/terraform/ci_backend.tf
 *.tfvars
 !*.tfvars.example
 

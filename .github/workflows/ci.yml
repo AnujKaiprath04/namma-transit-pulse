@@ -130,3 +130,6 @@ jobs:
       - run: terraform validate
       # Mocked AWS provider: checks the plan's security and cost defaults with no account.
       - run: terraform test
+      # The bootstrap stack for the Deploy to AWS workflow (infra/aws-bootstrap).
+      - name: cfn-lint
+        run: pipx run cfn-lint ../aws-bootstrap/github-deploy.yaml

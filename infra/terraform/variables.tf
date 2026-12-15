@@ -178,3 +178,20 @@ variable "budget_usd" {
   type        = number
   default     = 10
 }
+
+# ------------------------------------------------------------------ cost guard
+
+variable "lifetime_hours" {
+  description = <<-EOT
+    Hours after boot at which the instance shuts itself down and terminates, so a forgotten demo
+    stops costing money. The bucket, network and state stay; `terraform apply` brings a fresh
+    instance back and `terraform destroy` removes the rest. 0 keeps the instance until destroy.
+  EOT
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.lifetime_hours >= 0 && var.lifetime_hours <= 168 && floor(var.lifetime_hours) == var.lifetime_hours
+    error_message = "Whole hours from 0 (off) to 168 (one week)."
+  }
+}

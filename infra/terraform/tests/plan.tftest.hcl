@@ -103,6 +103,11 @@ run "defaults_are_locked_down_and_cheap" {
   }
 
   assert {
+    condition     = !strcontains(local.user_data, "ntp-lifetime") && aws_instance.app.instance_initiated_shutdown_behavior == "stop"
+    error_message = "lifetime_hours is off by default (a local apply keeps its instance)."
+  }
+
+  assert {
     condition     = strcontains(local.user_data, "/etc/cron.d/ntp-serve")
     error_message = "Without Airflow, cron refreshes the performance marts."
   }
@@ -172,4 +177,37 @@ run "optional_extras_when_enabled" {
     condition     = strcontains(local.user_data, "setenv COMPOSE_PROFILES \"lite,airflow\"") && !strcontains(local.user_data, "ntp-serve")
     error_message = "With Airflow, the DAGs replace the cron refresh."
   }
+}
+
+run "lifetime_ends_the_instance" {
+  command = plan
+
+  variables {
+    lifetime_hours = 6
+  }
+
+  assert {
+    condition     = aws_instance.app.instance_initiated_shutdown_behavior == "terminate"
+    error_message = "With lifetime_hours, a shutdown must terminate the instance (no idle disk bill)."
+  }
+
+  assert {
+    condition     = strcontains(local.user_data, "OnBootSec=6h") && strcontains(local.user_data, "enable --now ntp-lifetime.timer")
+    error_message = "User data must arm the lifetime timer."
+  }
+
+  assert {
+    condition     = length(split("ntp-lifetime.timer", local.user_data)[0]) < length(split("apt-get update", local.user_data)[0])
+    error_message = "The timer must be armed before the install starts, so a failed bootstrap still ends."
+  }
+}
+
+run "lifetime_rejects_fractions" {
+  command = plan
+
+  variables {
+    lifetime_hours = 1.5
+  }
+
+  expect_failures = [var.lifetime_hours]
 }

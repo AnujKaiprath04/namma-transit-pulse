@@ -34,7 +34,10 @@ flowchart LR
 
 ## Deploy
 
-Needs Terraform 1.7+, the AWS CLI with your own credentials, and for shell access the
+No local tools? The **Deploy to AWS** workflow runs these same steps from GitHub Actions:
+see [../aws-bootstrap/README.md](../aws-bootstrap/README.md).
+
+From a laptop: needs Terraform 1.7+, the AWS CLI with your own credentials, and for shell access the
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
 
 ```bash
@@ -63,6 +66,12 @@ make tf-crawl
 
 HTTPS: set `site_domain`, apply, point the domain's A record at the `public_ip` output, and
 Caddy fetches a certificate on the first request.
+
+## Lifetime
+
+`lifetime_hours` (0, off, by default; 6 in the workflow) arms a systemd timer that powers the
+instance off that many hours after each boot, and the instance's shutdown behaviour becomes
+`terminate`. The bucket and network stay; `make tf-apply` brings a fresh instance back.
 
 ## Tear down
 

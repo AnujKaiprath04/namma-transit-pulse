@@ -1,0 +1,133 @@
+# Deploy the stack to your own AWS account from the Actions tab: no local Terraform, AWS CLI or
+# access keys. GitHub signs in to AWS through OIDC as the role that
+# infra/aws-bootstrap/github-deploy.yaml creates; setup steps are in infra/aws-bootstrap/README.md.
+#
+# Run it with "plan" first, then "apply". The instance ends itself after lifetime_hours; run
+# "destroy" when you are done to remove the bucket, network and everything else.
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: plan shows the changes; apply makes them; destroy removes everything
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+      lifetime_hours:
+        description: Hours until the instance terminates itself (0 = keep until destroy)
+        type: number
+        default: 6
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token for AWS; no stored keys
+
+concurrency:
+  group: aws-deploy
+  cancel-in-progress: false # never interrupt a running apply or destroy
+
+jobs:
+  terraform:
+    name: terraform ${{ inputs.action }}
+    runs-on: ubuntu-latest
+    # The deploy role trusts only jobs in this environment. Add a required reviewer to it in
+    # the repository settings to approve each run by hand.
+    environment: aws
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: infra/terraform
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      TF_VAR_aws_region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      TF_VAR_lifetime_hours: ${{ inputs.lifetime_hours }}
+      # The instance clones the branch this workflow runs from.
+      TF_VAR_repo_ref: ${{ github.ref_name }}
+      TF_VAR_repo_url: ${{ github.server_url }}/${{ github.repository }}.git
+    steps:
+      - name: Check the repository is set up for AWS
+        env:
+          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          if [ -z "$ROLE" ] || [ -z "$BUCKET" ]; then
+            echo "::error::Set the repository variables AWS_DEPLOY_ROLE_ARN and TF_STATE_BUCKET first (infra/aws-bootstrap/README.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gh-deploy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          # Workflow logs of a public repository are public: hide the account id in them.
+          mask-aws-account-id: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: terraform init (state in S3)
+        env:
+          BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          # Local runs keep local state; only this workflow adds the S3 backend.
+          printf 'terraform {\n  backend "s3" {}\n}\n' > ci_backend.tf
+          terraform init \
+            -backend-config="bucket=$BUCKET" \
+            -backend-config="key=namma-transit-pulse/terraform.tfstate" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+
+      - name: terraform plan
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$ACTION" = destroy ]; then
+            terraform plan -destroy -lock-timeout=5m -out=tfplan
+          else
+            terraform plan -lock-timeout=5m -out=tfplan
+          fi
+
+      - name: terraform apply
+        if: inputs.action != 'plan'
+        run: terraform apply -lock-timeout=5m tfplan
+
+      - name: Summarise
+        if: inputs.action == 'apply'
+        run: |
+          {
+            echo "## Deployed"
+            echo
+            echo "- Dashboard: $(terraform output -raw url) (about 15 minutes after apply)"
+            echo "- Shell without SSH: \`$(terraform output -raw ssm_session)\`"
+            echo "- Bootstrap log, from that shell: \`$(terraform output -raw bootstrap_log)\`"
+            if [ "$TF_VAR_lifetime_hours" != 0 ]; then
+              echo "- The instance terminates itself ${TF_VAR_lifetime_hours} h after boot."
+            fi
+            echo "- When you are done: run this workflow with **destroy**."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait for the dashboard
+        if: inputs.action == 'apply'
+        timeout-minutes: 40
+        run: |
+          url="$(terraform output -raw url)"
+          echo "Waiting for $url/api/health (the instance builds and seeds the stack first)"
+          for _ in $(seq 1 76); do
+            if curl -fsS --max-time 10 "$url/api/health" > /dev/null 2>&1; then
+              echo "Up: $url"
+              echo "- **Up** and answering at $url" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::No answer from $url after 38 minutes. Open a shell with the ssm_session output and read the bootstrap log."
+          exit 1

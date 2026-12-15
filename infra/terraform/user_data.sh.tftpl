@@ -13,6 +13,32 @@ export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
 APP_DIR=/opt/ntp
 
+%{ if lifetime_hours > 0 ~}
+# ------------------------------------------------------------------ lifetime (cost guard)
+# Set first, so even a failed bootstrap ends. A systemd timer counts from every boot; the
+# instance's shutdown behaviour is "terminate", so this ends the bill for compute and disk.
+cat > /etc/systemd/system/ntp-lifetime.service <<'UNIT'
+[Unit]
+Description=End the Namma Transit Pulse demo (lifetime_hours reached)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl poweroff
+UNIT
+cat > /etc/systemd/system/ntp-lifetime.timer <<'UNIT'
+[Unit]
+Description=Power off the demo box ${lifetime_hours} h after boot
+
+[Timer]
+OnBootSec=${lifetime_hours}h
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now ntp-lifetime.timer
+
+%{ endif ~}
 # ------------------------------------------------------------------ swap (Spark jobs spike)
 if [ ! -f /swapfile ]; then
   fallocate -l 4G /swapfile

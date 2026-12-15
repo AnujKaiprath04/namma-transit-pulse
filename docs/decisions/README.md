@@ -17,3 +17,4 @@ what it costs. Newest last.
 | [0010](0010-eta-model.md) | XGBoost ETA model on stop-to-stop segments, timed from GPS, gated on beating a historical baseline |
 | [0011](0011-ward-coverage.md) | Ward coverage from DataMeet's 2010 BBMP wards and Census 2011 population, computed in numpy without a GIS stack |
 | [0012](0012-metro-first-last-mile.md) | Namma Metro as a second GTFS feed; bus access measured per station from its nearest entrance, ranked by peak buses an hour |
+| [0013](0013-github-oidc-deploy.md) | Deploy from a manual GitHub workflow through OIDC (no keys), state in S3, an instance that ends itself after a set lifetime |

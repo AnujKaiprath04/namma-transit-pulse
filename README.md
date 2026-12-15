@@ -133,8 +133,15 @@ MinIO console: http://localhost:9001 (credentials in `.env`).
 
 ## Deploy to AWS
 
+From the browser: create the bootstrap stack once, then run **Actions > Deploy to AWS** with
+`plan`, `apply` and later `destroy`. GitHub signs in to AWS through OIDC, so no access keys
+exist anywhere, and the instance terminates itself after `lifetime_hours` (6 by default) in
+case the demo is forgotten. Setup: [infra/aws-bootstrap/README.md](infra/aws-bootstrap/README.md).
+
+From a laptop with Terraform and your own AWS credentials:
+
 ```bash
-make tf-init && make tf-apply   # your own AWS credentials; prints the dashboard URL
+make tf-init && make tf-apply   # prints the dashboard URL
 make tf-destroy                 # when the screenshots are done
 ```
 
@@ -204,6 +211,9 @@ Next.js, MapLibre + deck.gl and ECharts; details in [web/README.md](web/README.m
 - **Deploy the laptop stack, not a rewrite.** On AWS one EC2 instance runs the same Compose
   file; only the lake moves to S3, through the instance role. Cheap to run for a demo and
   destroy, with the managed path (MSK, Glue/Athena) shown where it matters (ADR 0009).
+- **Deploy with no stored keys.** A manual workflow exchanges GitHub's OIDC token for a
+  one-hour AWS role that only this repository's `aws` environment can assume; state lives in
+  S3 and the instance ends itself after a set lifetime (ADR 0013).
 - **ETAs from one segment model.** XGBoost predicts each stop-to-stop travel time as a
   multiple of the timetable; an ETA is the sum. It is tested on the most recent data against
   the timetable and a historical average, and only published when it beats both (ADR 0010).

@@ -14,6 +14,8 @@ import { Card, EmptyState, ErrorState, PageHeader, Skeleton, Stat } from "@/comp
 import { useNetworkStats, useStopFrequency, type NetworkStats } from "@/lib/api";
 import { COLORS, formatNumber, rgbCss, type RGB } from "@/lib/format";
 
+import { WardCoverageCard } from "./ward-coverage";
+
 type BusyStop = NetworkStats["busiest_stops"][number];
 type FreqStop = [number, number, number];
 
@@ -46,7 +48,7 @@ export default function NetworkView() {
     <div className="mx-auto max-w-7xl p-4 md:p-6">
       <PageHeader
         title="Network"
-        description="BMTC's published timetable (GTFS) after the batch pipeline: route lengths, service classes and how often buses call at each stop on a weekday."
+        description="BMTC's published timetable (GTFS) after the batch pipeline: route lengths, service classes and how often buses call at each stop on a weekday, and how well each BBMP ward is served per resident."
       />
       {stats.isError ? (
         <ErrorState error={stats.error} onRetry={() => stats.refetch()} />
@@ -63,7 +65,7 @@ export default function NetworkView() {
             />
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
             <Card
               className="lg:col-span-3"
               title="Stop frequency"
@@ -82,6 +84,7 @@ export default function NetworkView() {
             <Card className="lg:col-span-2" title="Busiest stops" subtitle="Weekday departures; click to find it on the map" bodyClassName="p-0">
               <BusiestStops stops={d?.busiest_stops ?? []} loading={stats.isLoading} onPick={setFlyTo} active={flyTo} />
             </Card>
+            <WardCoverageCard />
             <Card className="lg:col-span-3" title="Route length" subtitle="Number of routes in each 5 km band">
               {stats.isLoading ? <Skeleton className="h-60 w-full" /> : <LengthChart data={d!} />}
             </Card>

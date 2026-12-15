@@ -93,6 +93,10 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(LAUNCH);
 try {
   for (const [name, urlPath, waitMs] of PAGES) await shoot(browser, DESKTOP, name, urlPath, waitMs);
+  await shoot(browser, DESKTOP, "ward-coverage", "/network", 12000, async (page) => {
+    await page.getByText("Coverage by ward", { exact: true }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(4000);
+  });
   await shoot(browser, DESKTOP, "live-map-route", "/", 12000, (page) => searchRoute(page, "500d"));
   await shoot(browser, DESKTOP, "live-map-light", "/", 12000, async (page) => {
     await page.click('button[aria-label="Switch to light mode"]');

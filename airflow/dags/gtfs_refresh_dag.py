@@ -23,11 +23,12 @@ NETWORK_TABLES = (
     "silver.shape_lines",
     "gold.route_summary",
     "gold.stop_service_frequency",
+    "gold.ward_coverage",
 )
 
 with DAG(
     dag_id="gtfs_refresh",
-    description="Download BMTC GTFS, rebuild bronze/silver/gold, validate, export to Postgres",
+    description="Download BMTC GTFS, rebuild bronze/silver/gold + wards, check, export",
     schedule="0 3 * * 1",  # Mondays 03:00 IST, before the morning peak
     doc_md=__doc__,
     **DAG_KWARGS,
@@ -36,6 +37,9 @@ with DAG(
     bronze = spark_job("bronze", "jobs.bronze_gtfs")
     silver = spark_job("silver", "jobs.silver_gtfs")
     gold = spark_job("gold_network", "jobs.gold_network")
+    # Ward boundaries and Census population rarely change, but ward coverage counts served
+    # stops, so it is rebuilt with every new feed.
+    wards = spark_job("ward_coverage", "jobs.ward_coverage", timeout_min=20)
     quality = spark_job(
         "quality",
         "jobs.quality_checks",
@@ -43,4 +47,4 @@ with DAG(
     )
     export = spark_job("export", "jobs.export_serving")
 
-    download >> bronze >> silver >> gold >> quality >> export
+    download >> bronze >> silver >> gold >> wards >> quality >> export

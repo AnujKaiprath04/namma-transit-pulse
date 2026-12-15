@@ -46,7 +46,8 @@ flowchart LR
 | Streaming | `spark/jobs/stream_positions.py`, `spark/common/live_logic.py` | Raw and clean GPS history, live bus state, alerts, 5-minute congestion | Long-running Spark driver (`make stream`) |
 | Performance batch | `spark/jobs/gold_performance.py` | Corridor speeds, headway regularity, delay by stop, from GPS history | `make performance` / Airflow `performance` (nightly) |
 | ETA model | `spark/jobs/{eta_features,train_eta}.py`, `api/app/eta.py` | Segment travel times from GPS; an XGBoost model of them, served as per-stop ETAs | `make eta` / Airflow `performance` (nightly) |
-| Quality | `spark/quality/suites.py`, `spark/jobs/quality_checks.py` | 14 expectation suites over silver and gold | Before every export; `make quality` |
+| Ward coverage | `spark/jobs/ward_coverage.py`, `spark/common/wards.py` | BBMP ward boundaries, Census 2011 population, stops and walk access per ward | `make wards` / Airflow `gtfs_refresh` (weekly) |
+| Quality | `spark/quality/suites.py`, `spark/jobs/quality_checks.py` | 15 expectation suites over silver and gold | Before every export; `make quality` |
 | Export | `spark/jobs/export_serving.py` | Small, query-shaped copies of gold in Postgres | After every batch; `make export` |
 | Weather | `spark/jobs/weather_ingest.py` | Hourly Bengaluru weather | Airflow `weather` (hourly) |
 | API | `api/` | REST, WebSocket diffs, what-if commands | `make api` |

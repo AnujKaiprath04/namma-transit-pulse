@@ -251,6 +251,26 @@ GOLD: list[TableSuite] = [
     ),
     TableSuite(
         "gold",
+        "ward_coverage",
+        [
+            gxe.ExpectColumnValuesToBeUnique(column="ward_no"),
+            *_not_null("ward_no", "ward_name", "population", "stops", "walk_access_pct"),
+            gxe.ExpectColumnValuesToBeBetween(column="population", min_value=1),
+            gxe.ExpectColumnValuesToBeBetween(column="area_sq_km", min_value=0, max_value=200),
+            gxe.ExpectColumnValuesToBeBetween(column="stops", min_value=0),
+            gxe.ExpectColumnValuesToBeBetween(column="walk_access_pct", min_value=0, max_value=100),
+            gxe.ExpectColumnValuesToBeBetween(
+                column="centroid_lat", min_value=LAT_MIN, max_value=LAT_MAX
+            ),
+            gxe.ExpectColumnValuesToBeBetween(
+                column="centroid_lon", min_value=LON_MIN, max_value=LON_MAX
+            ),
+            # The 2010 map has 198 wards; far fewer means a truncated download.
+            gxe.ExpectTableRowCountToBeBetween(min_value=190, max_value=260),
+        ],
+    ),
+    TableSuite(
+        "gold",
         "corridor_speed_hourly",
         [
             gxe.ExpectCompoundColumnsToBeUnique(column_list=["h3_cell", "hour", "weekday"]),
